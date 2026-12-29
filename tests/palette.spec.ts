@@ -1,0 +1,16 @@
+import {test,expect} from '@playwright/test'
+test('模块配色按区域归属，判定节点和实心箭头分层显示',async({page})=>{
+  await page.goto('/')
+  const src=['flowchart LR','  subgraph a[接入层]','    A[入口] --> B[验证]','  end','  subgraph b[服务层]','    C[处理] --> D{通过？}','  end','  B -->|请求| C'].join('\n')
+  await page.locator('.monaco-editor .view-lines').click()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText(src)
+  const root=page.locator('.drawing svg.mermaid-flowchart')
+  await expect(root.locator('.cluster[data-module]')).toHaveCount(2)
+  const fill=(key:string)=>root.locator(`[data-ast="n:${key}"] :is(rect,polygon,path)`).first().evaluate(el=>getComputedStyle(el).fill)
+  expect(await fill('A')).toEqual(await fill('B'))
+  expect(await fill('B')).not.toEqual(await fill('C'))
+  expect(await fill('D')).toEqual('rgb(255, 232, 171)')
+  expect(await root.locator('.edge path.marker').first().evaluate(el=>getComputedStyle(el).fill)).not.toBe('none')
+  await expect(root.locator('script,foreignObject,image,[style]')).toHaveCount(0)
+})

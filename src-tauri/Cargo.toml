@@ -1,0 +1,17 @@
+[package]
+name = "mermaid-studio"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+same-file = "1"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

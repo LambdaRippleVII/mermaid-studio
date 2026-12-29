@@ -1,0 +1,248 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from 'svelte'
+  import { selectDiagram } from './diagram'
+
+  import {hoverIndex} from './hover'
+  type Span = { start: number; end: number; label: string }
+  type Props = { svg: string; source: string; error: string; notice: string; hoverOffset?:number|null; onhover?:(ranges:{start:number;end:number}[])=>void; onselect: (spans: Span[]) => void }
+  type Gesture = { id: number; pan: boolean; target: Element|null; startX: number; startY: number; x: number; y: number; baseX: number; baseY: number }
+  let { svg, source, error, notice, onselect, hoverOffset=null, onhover }: Props = $props()
+  let panel: HTMLElement, canvas=$state<HTMLDivElement>(null!)
+  let hand = $state(false), space = $state(false), full = $state(false), overlay = $state(false), showMap = $state(false)
+  let mapCanvas=$state<HTMLCanvasElement>(null!)
+  let focused = $state('')
+  let gesture = $state<Gesture | null>(null)
+  let scale = $state(1), x = $state(0), y = $state(0)
+  let width = $state(1), height = $state(1), autoFit = true
+  let generation = 0, chain = Promise.resolve()
+  const rect = $derived(gesture && !gesture.pan ? {
+    left: Math.min(gesture.startX, gesture.x), top: Math.min(gesture.startY, gesture.y),
+    width: Math.abs(gesture.x-gesture.startX), height: Math.abs(gesture.y-gesture.startY)
+  } : null)
+
+  let index=$state.raw<Awaited<ReturnType<typeof hoverIndex>>>(null)
+  let pointed=$state.raw<Element|null>(null)
+  let active:Element[]=[]
+  function paint(id:string|undefined){
+    const next=id && index?.shapes.get(id)
+    if (next === active || (!next && !active.length)) return
+    for(const el of active) el.classList.remove("hovered")
+    active=next || []
+    for(const el of active) el.classList.add("hovered")
+    onhover?.(id && index ? index.ranges(id) : [])
+  }
+  $effect(()=>{
+    const id = pointed ? index?.target(pointed) : hoverOffset==null ? undefined : index?.at(hoverOffset)
+    untrack(()=>paint(id))
+  })
+  function track(e:PointerEvent){
+    pointed = !gesture && !e.buttons && e.pointerType!=="touch" && e.target instanceof Element ? e.target : null
+  }
+
+  function center(fit: boolean) {
+    autoFit = fit
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    scale = fit ? Math.max(0.001, Math.min(4, (w-48)/width, (h-48)/height)) : 1
+    x = (w-width*scale)/2; y = (h-height*scale)/2
+  }
+  function zoom(factor: number, px = canvas.clientWidth/2, py = canvas.clientHeight/2) {
+    if (!svg || gesture) return
+    autoFit = false
+    const next = Math.max(Math.min(0.05, scale), Math.min(12, scale*factor))
+    x = px-(px-x)*next/scale; y = py-(py-y)*next/scale; scale = next
+  }
+  function wheel(e: WheelEvent) {
+    e.preventDefault()
+    const bounds = canvas.getBoundingClientRect()
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
+    zoom(Math.exp(-Math.max(-240, Math.min(240, delta))*0.0016), e.clientX-bounds.left, e.clientY-bounds.top)
+  }
+  function cancel() {
+    const id = gesture?.id; gesture = null
+    if (id !== undefined && canvas?.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+  }
+  function unmark() {
+    canvas?.querySelectorAll('.picked').forEach(el => el.classList.remove('picked'))
+  }
+  export function clearSelection() { generation++; cancel(); unmark(); clearFocus() }
+  function clearFocus(){ focused=""; canvas?.querySelectorAll("[data-focus]").forEach(el=>el.removeAttribute("data-focus")) }
+  function locate(el:Element){
+    const r=el.getBoundingClientRect(), c=canvas.getBoundingClientRect()
+    if(!r.width&&!r.height)return
+    const cx=(r.left+r.width/2-c.left-x)/scale, cy=(r.top+r.height/2-c.top-y)/scale
+    autoFit=false
+    scale=Math.max(.001,Math.min(2.4,(c.width-80)/Math.max(24,r.width/scale),(c.height-80)/Math.max(24,r.height/scale)))
+    x=c.width/2-cx*scale; y=c.height/2-cy*scale
+  }
+  export function focusNode(id:string){
+    const nodes=Array.from(canvas.querySelectorAll(".node[data-ast]"))
+    const key=(n:Element)=>n.getAttribute("data-ast")!.slice(2)
+    const el=nodes.find(n=>key(n)===id)
+    if(!el)return false
+    clearFocus();focused=id
+    const near=new Set([id])
+    for(const edge of canvas.querySelectorAll(".edge[data-ast]")){
+      const ends=edge.getAttribute("data-ast")!.slice(2).replace(/@\d+$/,"").split(">")
+      const related=ends.includes(id)
+      if(related)ends.forEach(n=>near.add(n))
+      edge.setAttribute("data-focus",related?"link":"far")
+    }
+    for(const n of nodes)n.setAttribute("data-focus",near.has(key(n))?"near":"far")
+    locate(el);return true
+  }
+  function focusModule(el:Element){
+    clearFocus();focused="module"
+    const r=el.getBoundingClientRect()
+    for(const n of canvas.querySelectorAll(".node[data-ast]")){
+      const b=n.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2
+      n.setAttribute("data-focus",cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom?"near":"far")
+    }
+    locate(el)
+  }
+  function moveMap(e:PointerEvent){const r=mapCanvas.getBoundingClientRect(), nx=(e.clientX-r.left)/r.width, ny=(e.clientY-r.top)/r.height; autoFit=false; x=canvas.clientWidth/2-nx*width*scale; y=canvas.clientHeight/2-ny*height*scale}
+  function drawMap(){if(!showMap||!mapCanvas)return;const ctx=mapCanvas.getContext("2d"),root=canvas.querySelector("svg");if(!ctx||!root)return;const d=devicePixelRatio||1,w=mapCanvas.clientWidth,h=mapCanvas.clientHeight;mapCanvas.width=w*d;mapCanvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);const sx=w/width,sy=h/height;for(const n of root.querySelectorAll<SVGGraphicsElement>(".node[data-ast]")){const b=n.getBBox(),m=/translate\(([-\d.]+)[, ]+([-\d.]+)/.exec(n.getAttribute("transform")||"");if(m){ctx.fillStyle=n.getAttribute("data-focus")==="far"?"#dce3e3":"#087a72";ctx.fillRect(+m[1]*sx-b.width*sx/2,+m[2]*sy-b.height*sy/2,Math.max(2,b.width*sx),Math.max(2,b.height*sy))}}ctx.strokeStyle="#25434a";ctx.strokeRect(-x/scale/width*w,-y/scale/height*h,canvas.clientWidth/scale/width*w,canvas.clientHeight/scale/height*h)}
+  $effect(()=>{showMap;svg;x;y;scale;focused;void tick().then(drawMap)})
+  function start(e: PointerEvent) {
+    if (gesture || !svg || error || (e.button !== 0 && e.button !== 1)) return
+    pointed=null
+    e.preventDefault(); canvas.focus({ preventScroll:true }); canvas.setPointerCapture(e.pointerId)
+    const pan = hand || space || e.button === 1
+    gesture = { id:e.pointerId, pan, target:e.target instanceof Element ? e.target : null, startX:e.clientX, startY:e.clientY, x:e.clientX, y:e.clientY, baseX:x, baseY:y }
+  }
+  function move(e: PointerEvent) {
+    if (!gesture) { track(e); return }
+    if (gesture.id !== e.pointerId) return
+    gesture.x = e.clientX; gesture.y = e.clientY
+    if (gesture.pan) {
+      autoFit = false
+      x = gesture.baseX + e.clientX - gesture.startX; y = gesture.baseY + e.clientY - gesture.startY
+    }
+  }
+  function finish(e: PointerEvent) {
+    if (!gesture || gesture.id !== e.pointerId) return
+    move(e); const box = rect, target = gesture.target; cancel()
+    if (!box) return
+    if(box.width<=4&&box.height<=4){
+      const group=target?.closest(".cluster[data-module]")
+      if(group){focusModule(group);return}
+    }
+    clearFocus()
+    const root = canvas.querySelector<SVGSVGElement>('.drawing svg')
+    const token = ++generation, text = source
+    // The language service mutates SVG classes after preload. Serialize it so an
+    // old selection cannot remove marks belonging to a later pointer gesture.
+    chain = chain.then(async () => {
+      if (token !== generation) return
+      let spans: Span[] = []
+      try { if (root) spans = await selectDiagram(root, text, box) }
+      catch { unmark() }
+      if (token !== generation || text !== source || (root && !root.isConnected)) { unmark(); return }
+      onselect(spans)
+      const node=target?.closest(".node[data-ast]")
+      if(node&&box.width<=4&&box.height<=4)focusNode(node.getAttribute("data-ast")!.slice(2))
+    })
+  }
+  function keyboard(e: KeyboardEvent) {
+    if (e.key === 'Escape') { cancel(); overlay = false; return }
+    if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.target instanceof Element && e.target.closest('input,textarea,button,select,[contenteditable=true],.monaco-editor,dialog')) return
+    if (document.activeElement !== canvas && !canvas.matches(':hover')) return
+    e.preventDefault(); space = true
+  }
+  async function fullscreen() {
+    if (overlay) { overlay = false; return }
+    try {
+      if (document.fullscreenElement === panel) await document.exitFullscreen()
+      else await panel.requestFullscreen()
+    } catch { overlay = !document.fullscreenElement }
+  }
+  $effect(() => {
+    const content = svg, text = source
+    let disposed = false
+    void tick().then(() => {
+      if (disposed || text !== source) return
+      clearSelection()
+      const root = canvas.querySelector<SVGSVGElement>('.drawing svg')
+      if (!content || !root) return
+      const bounds = root.viewBox.baseVal
+      width = bounds.width || root.width.baseVal.value || 640
+      height = bounds.height || root.height.baseVal.value || 480
+      center(true)
+      void hoverIndex(root,text).then(value=>{
+        if(!disposed && root.isConnected && source===text) index=value
+      }).catch(()=>{ /* Unsupported diagrams still allow pan and selection. */ })
+    })
+    return () => { disposed = true; generation++; pointed=null; index=null; untrack(()=>paint(undefined)) }
+  })
+  onMount(() => {
+    const observer = new ResizeObserver(() => { if (autoFit) center(true) })
+    const sync = () => { full = document.fullscreenElement === panel }
+    observer.observe(canvas)
+    canvas.addEventListener('wheel',wheel,{passive:false})
+    document.addEventListener('fullscreenchange',sync)
+    return () => {
+      observer.disconnect(); canvas.removeEventListener('wheel',wheel)
+      document.removeEventListener('fullscreenchange',sync)
+    }
+  })
+</script>
+
+<svelte:window onkeydown={keyboard} onkeyup={e => { if (e.code === "Space") space = false }} onblur={() => { space = false; pointed=null; cancel() }} />
+<section class={["viewport", {overlay}]} bind:this={panel} aria-label="画布">
+  <div class="bar">
+    <strong>画布</strong>
+    <button aria-pressed={!hand} onclick={() => hand=false} title="单击或拖动选择图形">框选</button>
+    <button aria-pressed={hand} onclick={() => hand=true} title="按住空格或中键拖动">平移</button>
+    <span class="gap"></span>
+    <button aria-label="缩小" onclick={() => zoom(0.8)}>−</button>
+    <button class="ratio" aria-label="重置缩放" title="重置为 100% 并居中" onclick={() => center(false)}>{Math.round(scale*100)}%</button>
+    <button aria-label="放大" onclick={() => zoom(1.25)}>+</button>
+    <button onclick={() => center(true)} title="适应画布">适应</button>
+    <button aria-pressed={showMap} onclick={()=>{showMap=!showMap;void tick().then(drawMap)}} title="切换图表缩略图">缩略图</button>
+    {#if focused}<button onclick={()=>{clearFocus();center(true)}} title="退出聚焦">显示全部</button>{/if}
+    <button onclick={fullscreen} title="全屏查看，Esc 退出">{full || overlay ? "退出全屏" : "全屏"}</button>
+  </div>
+  <div class={["canvas", {hand:space || hand,panning:gesture?.pan}]} bind:this={canvas}
+    role="group" tabindex="-1" aria-label="流程图节点框选" onpointerleave={()=>pointed=null} onpointerover={track} onpointerdown={start} onpointermove={move}
+    onpointerup={finish} onpointercancel={cancel} onlostpointercapture={e => {if(gesture?.id===e.pointerId) cancel()}}>
+    {#if error}<pre>{error}</pre>{:else}
+      <div class="drawing" style:width={`${width}px`} style:height={`${height}px`} style:transform={`translate(${x}px,${y}px) scale(${scale})`}>{@html svg}</div>
+    {/if}
+    {#if showMap}<canvas class="minimap" bind:this={mapCanvas} aria-label="交互式图表缩略图" onpointerdown={e=>{e.stopPropagation();mapCanvas.setPointerCapture(e.pointerId);moveMap(e)}} onpointermove={e=>{if(mapCanvas.hasPointerCapture(e.pointerId))moveMap(e)}}></canvas>{/if}
+    {#if rect}<div class="marquee" style:left={`${rect.left-canvas.getBoundingClientRect().left}px`} style:top={`${rect.top-canvas.getBoundingClientRect().top}px`} style:width={`${rect.width}px`} style:height={`${rect.height}px`}></div>{/if}
+  </div>
+  <div class="status" aria-live="polite">{notice || (error ? "请检查语法" : !svg ? "正在渲染…" : "滚轮缩放，空格或中键拖动画布")}</div>
+</section>
+
+<style>
+  .viewport{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;background:#fff;color:#202731;border-right:1px solid var(--rule);container-type:inline-size}
+  .viewport:fullscreen,.viewport.overlay{width:100vw;height:100dvh;border:0}
+  .viewport.overlay{position:fixed;inset:0;z-index:10000}
+  .bar{display:flex;align-items:center;gap:2px;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--rule);overflow-x:auto;white-space:nowrap}
+  strong{font-family:inherit;font-weight:600;font-size:14px;line-height:1.6;margin:0 8px 0 4px;flex:none}
+  .gap{flex:1}
+  .bar button{appearance:none;flex:none;min-width:28px;height:30px;padding:0 6px;border:1px solid transparent;border-radius:5px;font:inherit;font-size:13px;line-height:1;color:#35465b;background:transparent;cursor:pointer}
+  .bar button:hover{background:#f0f4f9}.bar button[aria-pressed=true]{background:var(--wash);color:var(--accent)}
+  .bar button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .bar .ratio{min-width:52px;font-variant-numeric:tabular-nums}
+  .canvas{position:relative;overflow:hidden;cursor:default;user-select:none;touch-action:none;background:#f9fafb radial-gradient(#ced7df .8px,transparent 1px) center/20px 20px;min-height:0;outline:none}
+  .canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .canvas.hand{cursor:grab}.canvas.panning{cursor:grabbing}
+  .drawing{position:absolute;top:0;left:0;transform-origin:0 0;pointer-events:none}
+  .drawing :global(svg){display:block;width:100%!important;height:100%!important;max-width:none!important;pointer-events:none}
+  .drawing :global(.picked :is(rect,polygon,ellipse,circle,.label-container)){fill:#bfece4!important;stroke:var(--accent)!important;stroke-width:2.5px!important}
+  .drawing :global(.picked){color:var(--accent-ink)}
+  .drawing :global(.picked path),.drawing :global(path.picked){stroke:var(--accent)!important;stroke-width:2.5px!important}
+  .drawing :global(.cluster[data-module]),.drawing :global([data-ast]),.drawing :global(.edgeLabel[data-id]){pointer-events:visiblePainted;cursor:inherit}
+  .drawing :global(.hovered:not(.picked) :is(rect,polygon,ellipse,circle,.label-container)){fill:#d7f6ef!important;stroke:#087a72!important;stroke-width:2.4px!important}
+  .drawing :global(.hovered:not(.picked) :is(path,line,polyline)),.drawing :global(:is(path,line,polyline).hovered:not(.picked)){stroke:#087a72!important;stroke-width:2.6px!important}
+  .drawing :global(.hovered text),.drawing :global(text.hovered){fill:#055f59!important;text-decoration:underline}
+  .minimap{position:absolute;z-index:3;right:14px;bottom:14px;width:min(210px,38%);height:130px;background:#fffdf9;border:1px solid #cbd5d2;border-radius:8px;box-shadow:0 3px 12px #263c3b20;cursor:crosshair;touch-action:none}
+  .drawing :global([data-focus="far"]){opacity:.16!important}
+  .drawing :global([data-focus="near"]){opacity:1!important;filter:drop-shadow(0 1px 2px #087a7270)}
+  .marquee{position:absolute;pointer-events:none;background:#087a721a;border:1px solid var(--accent);box-sizing:border-box}
+  pre{margin:0;padding:16px;max-height:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff3f3;color:#902432;user-select:text;cursor:text;touch-action:auto}
+  .status{padding:6px 12px;min-height:32px;font-size:12px;line-height:20px;border-top:1px solid var(--rule);color:var(--muted);background:white;overflow-wrap:anywhere}
+  @container (max-width:385px){strong{display:none}.bar button{padding:0 4px}.bar{padding-inline:4px}}
+  @container (max-width:320px){.bar{flex-wrap:wrap;justify-content:center}.gap{display:none}.bar .ratio{min-width:44px}}
+</style>

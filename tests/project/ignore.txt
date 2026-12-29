@@ -1,0 +1,2 @@
+flowchart TD
+  B[库存] --> C[补货]
