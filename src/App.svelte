@@ -20,7 +20,7 @@
   import Canvas from './Canvas.svelte'
   import ExportMenu from './ExportMenu.svelte'
   import Assistant from './Assistant.svelte'
-  import {RefreshCw,Search,FileText,Workflow,FolderOpen,FilePlus2,Save,PanelLeft,PanelRight,CodeXml,Settings2,History} from '@lucide/svelte'
+  import {RefreshCw,Search,FileText,Workflow,FolderOpen,FilePlus2,Save,PanelLeft,Bot,CodeXml,Settings2,History} from '@lucide/svelte'
   let loadId=0, projectVersion=$state(0)
   type Doc = { external?:boolean;singleId?:string; name: string; text: string; dirty: boolean; file?: File; previous?:string;versions?:string[]; unread?:boolean; original?:string }
   type Span = { start:number; end:number; label:string }
@@ -33,7 +33,7 @@
   let picker:HTMLInputElement, single:HTMLInputElement, historyDialog:HTMLDialogElement
   let editor=$state<ReturnType<typeof CodeEditor>>(), canvas=$state<ReturnType<typeof Canvas>>(), settings:ReturnType<typeof ModelSettings>
   let spans=$state<Span[]>([]),unresolved=$state(false),renderId=0
-  let tree=$state(innerWidth>=1160), code=$state(innerWidth>=840), ai=$state(innerWidth>=740)
+  let tree=$state(innerWidth>=1160), code=$state(innerWidth>=840), ai=$state(false)
   let fileTabs:ReturnType<typeof FileTabs>, updateCenter:ReturnType<typeof UpdateCenter>
   let openFiles=$state([initial.name]), outline=$state(false)
   const tabs=$derived.by(()=>{
@@ -241,7 +241,7 @@
   <button aria-label="检查更新" title="检查更新" onclick={()=>updateCenter.open()}><RefreshCw size={16}/><span>检查更新</span></button>
   <button class="end" title="项目栏" aria-label="项目栏" aria-pressed={tree} onclick={()=>tree=!tree}><PanelLeft size={17}/></button>
   <button title="源码栏" aria-label="源码栏" aria-pressed={code} onclick={()=>code=!code}><CodeXml size={17}/></button>
-  <button title="助手栏" aria-label="助手栏" aria-pressed={ai} onclick={()=>ai=!ai}><PanelRight size={17}/></button>
+  <button title="AI 助手" aria-label="AI 助手" aria-pressed={ai} onclick={()=>ai=!ai}><Bot size={17}/></button>
   <button aria-label="设置" title="设置" onclick={()=>settings.open()}><Settings2 size={17}/>设置</button>
 </header>
 <div inert={opening}><FileTabs bind:this={fileTabs} {tabs} active={current.name} {activate} close={closeTab} {duplicate}/></div>

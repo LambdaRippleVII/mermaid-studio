@@ -1,6 +1,6 @@
 <script lang="ts">
   import {tick,onDestroy} from 'svelte'
-  import {Paperclip,ArrowUp,Square,MessageSquarePlus,Settings2,X,Scan,FileText} from '@lucide/svelte'
+  import {Paperclip,ArrowUp,Square,MessageSquarePlus,Settings2,X,Scan,FileText,Bot} from '@lucide/svelte'
   import {diffLines} from 'diff'
   import {models} from './providers.svelte'
   import ModelPicker from './ModelPicker.svelte'
@@ -12,6 +12,19 @@
   let turns=$state<Turn[]>([]), question=$state(''), failure=$state(''), tools=$state<string[]>([])
   let request=$state.raw<AbortController>(), log:HTMLDivElement
   let proposal=$state.raw<{original:string;next:string;svg:string}>()
+  const errorHint=$derived.by(()=>{
+    if(/HTML 页面/.test(failure))return "接口已经连通，但返回的是网页内容。检查服务商地址是否包含正确的 /v1 前缀，并确认 /chat/completions 没有被登录页、反向代理或网关接管。"
+    if(/HTTP 401|HTTP 403|密钥|invalid_api_key|unauthorized/i.test(failure))return "服务已响应但拒绝访问。核对 API 密钥、模型权限和服务商的认证方式。"
+    if(/HTTP 404|not_found/i.test(failure))return "服务已响应但找不到接口或模型。检查 API 前缀、聊天路由和模型调用 ID。"
+    if(/HTTP 429/.test(failure))return "请求频率或额度达到限制。稍后重试，或检查服务商的并发和额度设置。"
+    if(/HTTP 5\d\d/.test(failure))return "服务端或上游模型暂时异常。检查服务状态后重试。"
+    if(/CORS|无法连接模型|NetworkError|Failed to fetch|Load failed/i.test(failure))return "浏览器未能读取服务响应。检查地址和网络；网页预览还需要服务端允许当前来源及 Authorization 预检。桌面版请检查本机代理或服务可达性。"
+    if(/超时/.test(failure))return "模型在时限内没有完成响应。检查服务负载、网络和模型速度，也可缩短请求或降低输出上限。"
+    if(/JSON|响应格式|流式响应|聊天消息/.test(failure))return "接口有响应，但格式与当前配置不匹配。确认该地址提供 OpenAI Chat Completions 兼容接口，并检查是否启用了不兼容的流式或代理转换。"
+    if(/视觉模型|图片/.test(failure))return "当前模型或服务商可能不支持图像输入。选择已启用视觉能力的模型，或移除图片附件。"
+    if(/上下文窗口/.test(failure))return "当前文件、对话历史或附件超过配置的上下文预算。开启新对话、减少附件，或核对模型上下文设置。"
+    return "先核对模型调用 ID、接口地址和服务端日志。可在设置中测试连接并重新获取模型列表。"
+  })
   import type {Attachment} from './attachments'
   let files:HTMLInputElement, attachments=$state.raw<Attachment[]>([]), parsing=$state(false), generation=0, batch=0
   async function attach(items:File[],html=""){
@@ -63,7 +76,7 @@
   }
 </script>
 <aside class="ai">
-  <h2>图表助手 <button class="end" title="新对话" aria-label="新对话" onclick={fresh}><MessageSquarePlus size={17}/></button><button title="模型设置" aria-label="模型设置" onclick={configure}><Settings2 size={17}/></button></h2>
+  <h2><Bot size={17}/>AI 助手 <button class="end" title="新对话" aria-label="新对话" onclick={fresh}><MessageSquarePlus size={17}/></button><button title="模型设置" aria-label="模型设置" onclick={configure}><Settings2 size={17}/></button></h2>
   <div class="scroll" bind:this={log} aria-live="polite">
     {#if !turns.length}<div class="intro"><strong>想怎样调整这张图？</strong><p>我会阅读当前文件，重点看你选中的部分。修改前会先让你检查差异。</p>
       {#each ["解释这张图的主要流程","检查遗漏的分支和循环","优化节点命名，保留原有关系"] as prompt}<button onclick={()=>question=prompt}>{prompt}</button>{/each}
@@ -73,7 +86,7 @@
       <div class={turn.role}>{turn.content}</div>
     {/each}
     {#if request}<div class="tools">{#each tools as label}<div>{label}</div>{/each}正在处理…</div>{/if}
-    {#if failure}<div class="error" role="alert"><strong>模型服务出错</strong><span>{failure}</span><small>请检查服务商地址、模型 ID、密钥和接口权限；可在设置中重新获取模型。</small></div>{/if}
+    {#if failure}<div class="error" role="alert"><strong>模型请求未完成</strong><span>{failure}</span><small>{errorHint}</small><button onclick={configure}>打开模型设置</button></div>{/if}
     {#if proposal}<h3>修改预览</h3><div class="candidate">{@html proposal.svg}</div>
       <pre class="diff">{#each diffLines(proposal.original,proposal.next) as part}<span class={{plus:part.added,minus:part.removed}}>{part.added?"+ ":part.removed?"− ":"  "}{part.value}</span>{/each}</pre>
       {#if proposal.original!==source}<p>源码已变化，请拒绝旧建议后重试。</p>{/if}
@@ -125,6 +138,6 @@
   .sendbar button.primary{width:32px;height:32px;border-radius:8px;padding:4px}.attachments{flex-wrap:wrap;gap:4px;max-height:80px;overflow:auto}
   .attachments:not(:empty){padding-top:4px}.attachment{min-width:0;max-width:100%;gap:4px;border-radius:5px;border:1px solid var(--rule);font-size:12px;padding:2px 6px;overflow-wrap:anywhere}
   .attachment span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.attachment button{padding:0 2px;min-height:20px}
-  .candidate :global(svg){width:100%;height:auto}.diff{max-height:240px;overflow:auto}.minus,.error{background:#ffeae9;color:#922f2f}.error{display:grid;gap:4px;border:1px solid #efb8b5;border-radius:8px;padding:10px 12px;margin:10px 0;line-height:1.6}.error strong{font-size:13px}.error span{overflow-wrap:anywhere}.error small{color:#8b5050}.plus{background:#def5eb;color:#166044}
+  .candidate :global(svg){width:100%;height:auto}.diff{max-height:240px;overflow:auto}.minus,.error{background:#ffeae9;color:#922f2f}.error{display:grid;gap:4px;border:1px solid #efb8b5;border-radius:8px;padding:10px 12px;margin:10px 0;line-height:1.6}.error strong{font-size:13px}.error span{overflow-wrap:anywhere}.error small{color:#8b5050}.error button{justify-self:start;margin-top:4px;color:#7b3434}.plus{background:#def5eb;color:#166044}
   @media(max-height:560px){.compose{margin:4px 8px}.compose textarea{height:60px;min-height:48px}.attachments{max-height:36px}.scroll{padding:8px}}
 </style>

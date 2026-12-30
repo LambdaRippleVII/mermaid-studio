@@ -27,8 +27,8 @@ test('模型设置关闭、两家服务商、独立参数和跨选区修改',asy
   await dlg.getByRole('button',{name:'新增服务商'}).click();await dlg.getByTestId('provider-item').last().getByLabel('服务商名称').fill(name);await dlg.getByTestId('provider-item').last().getByLabel('接口地址').fill('https://model.example/v1');await dlg.getByTestId('provider-item').last().getByLabel('调用名称').fill('first');await dlg.getByTestId('provider-item').last().getByLabel('上下文窗口').fill('1M')
   await dlg.getByTestId('provider-item').last().getByRole('button',{name:'新增模型',exact:true}).click();await dlg.getByTestId('provider-item').last().getByTestId('model-entry').last().getByLabel('调用名称').fill('second');await dlg.getByTestId('provider-item').last().getByTestId('model-entry').last().getByLabel('最大输出 Token').fill('8K');await dlg.getByTestId('provider-item').last().getByLabel('API 密钥').fill('test-secret')
  }
- await dlg.getByText('保存').click();await page.getByLabel('对话模型',{exact:true}).click();await expect(page.locator('.model-option')).toHaveCount(4);await page.getByRole('button',{name:'second',exact:true}).last().click()
- await page.reload();await page.getByLabel('对话模型',{exact:true}).click();await expect(page.locator('.model-option')).toHaveCount(4);await page.getByRole('button',{name:'second',exact:true}).last().click();await open.click();await dlg.getByTestId('provider-item').last().locator('summary').click();await expect(dlg.getByTestId('provider-item').last().getByLabel('API 密钥')).toHaveValue('');await dlg.getByText('取消').click()
+ await dlg.getByText('保存').click();await page.getByLabel('AI 助手',{exact:true}).click();await page.getByLabel('对话模型',{exact:true}).click();await expect(page.locator('.model-option')).toHaveCount(4);await page.getByRole('button',{name:'second',exact:true}).last().click()
+ await page.reload();await page.getByLabel('AI 助手',{exact:true}).click();await page.getByLabel('对话模型',{exact:true}).click();await expect(page.locator('.model-option')).toHaveCount(4);await page.getByRole('button',{name:'second',exact:true}).last().click();await open.click();await dlg.getByTestId('provider-item').last().locator('summary').click();await expect(dlg.getByTestId('provider-item').last().getByLabel('API 密钥')).toHaveValue('');await dlg.getByText('取消').click()
  const seen:any[]=[];await page.route('https://model.example/v1/chat/completions',async route=>{
    const body=route.request().postDataJSON();seen.push(body);const data=JSON.parse(body.messages.filter((m:any)=>m.role==='user').at(-1).content)
    const message=seen.length===1?{content:'这是订单流程'}:seen.length===2?{content:null,tool_calls:[{id:'a',type:'function',function:{name:'propose_edit',arguments:JSON.stringify({replacements:[data.source.replace('确认付款','完成付款')]})}}]}:{content:'请确认修改'}
@@ -42,8 +42,8 @@ test('模型设置关闭、两家服务商、独立参数和跨选区修改',asy
  await expect(svg).toContainText('确认付款');await page.getByText('应用修改').click();await expect(svg).toContainText('完成付款');await page.getByText('撤销 AI 修改').click();await expect(svg).toContainText('确认付款')
 })
 test('面板开关、滚轮、拖动与源码选区',async({page})=>{
- await page.goto('/');const svg=page.locator('.drawing svg');await expect(svg).toBeVisible()
- for(const [name,selector] of [['项目栏','.project'],['源码栏','.code'],['助手栏','.ai']]){const btn=page.getByLabel(name,{exact:true});await btn.click();await expect(page.locator(selector)).toBeHidden();await btn.click();await expect(page.locator(selector)).toBeVisible()}
+ await page.goto('/');const svg=page.locator('.drawing svg');await expect(svg).toBeVisible();await expect(page.locator('.assistant-host')).toBeHidden()
+ for(const [name,selector] of [['项目栏','.project'],['源码栏','.code'],['AI 助手','.ai']]){const btn=page.getByLabel(name,{exact:true});if(name==='AI 助手'){await btn.click();await expect(page.locator(selector)).toBeVisible()}await btn.click();await expect(page.locator(selector)).toBeHidden();await btn.click();await expect(page.locator(selector)).toBeVisible()}
  const ratio=page.getByLabel('重置缩放');const initial=await ratio.innerText();await page.locator('.canvas').hover();await page.mouse.wheel(0,-150);await expect(ratio).not.toHaveText(initial)
  const prev=await svg.boundingBox();await page.mouse.down({button:'middle'});await page.mouse.move(620,210);await page.mouse.up({button:'middle'});expect((await svg.boundingBox())?.x).not.toBe(prev?.x)
  await page.locator('.monaco-editor .view-lines').click();await page.keyboard.press('Control+Home');await page.keyboard.press('Shift+End');await expect(page.locator('.scope pre')).toHaveText('flowchart TD')
@@ -60,7 +60,7 @@ test('全局提示词、自定义角色和推理档位设置',async({page})=>{
  await dlg.getByLabel('显示名称').fill('深度模型');await dlg.getByTestId('provider-item').last().getByLabel('上下文窗口').fill('1M');await dlg.getByLabel('最大输出 Token').fill('32K');await dlg.getByLabel('图片识别').check();await dlg.getByLabel('支持思考').check()
  await dlg.getByRole('button',{name:'全局提示词'}).click();await dlg.getByLabel('全局系统提示词').fill('始终用中文回答')
  await dlg.getByRole('button',{name:'角色',exact:true}).click();await dlg.getByRole('button',{name:'新增角色'}).click();await dlg.getByLabel('角色名称').fill('架构顾问');await dlg.getByLabel('角色提示词').fill('优先考虑可维护性')
- await dlg.getByRole('button',{name:'保存'}).click();await page.getByLabel('角色',{exact:true}).selectOption({label:'架构顾问'});await page.getByLabel('思考档位',{exact:true}).selectOption({label:'high'})
+ await dlg.getByRole('button',{name:'保存'}).click();await page.getByLabel('AI 助手',{exact:true}).click();await page.getByLabel('角色',{exact:true}).selectOption({label:'架构顾问'});await page.getByLabel('思考档位',{exact:true}).selectOption({label:'high'})
  const req:any[]=[];await page.route('https://model.example/v1/chat/completions',async route=>{const p=route.request().postDataJSON();req.push(p);const message=req.length===1?{content:null,tool_calls:['view_diagram','render_diagram'].map((name,i)=>({id:'img'+i,type:'function',function:{name,arguments:JSON.stringify(i?{source:'flowchart TD\n A[临时样本] --> B[结束]'}:{})}}))}:{content:'好的'};await route.fulfill({json:{choices:[{message}]}})})
  const pdfPage=await page.context().newPage();await pdfPage.setContent('<p>document_sample_92</p>');const pdf=await pdfPage.pdf();await pdfPage.close()
  await page.getByTestId('attachment-input').setInputFiles({name:'report.pdf',mimeType:'application/pdf',buffer:pdf})
@@ -75,7 +75,7 @@ test('全局提示词、自定义角色和推理档位设置',async({page})=>{
  expect(req[0].messages[0].content).toContain('始终用中文回答');expect(req[0].messages[0].content).toContain('优先考虑可维护性');expect(req[0].reasoning_effort).toBe('high');expect(req[0].max_tokens).toBe(32768);expect(req[0]).not.toHaveProperty('temperature')
 })
 test('多节点框选、高亮及清空范围',async({page})=>{
-  await page.goto('/')
+  await page.goto('/');await page.getByLabel('AI 助手',{exact:true}).click()
   const svg=page.locator('.drawing svg');await expect(svg).toBeVisible()
   const bounds=await svg.boundingBox(); if(!bounds)throw Error('缺少画布')
   const colors=await svg.locator('[data-ast="n:A"] rect, [data-ast="n:A"] path, [data-ast="n:A"] polygon').evaluateAll(els=>els.map(el=>[getComputedStyle(el).fill,getComputedStyle(el).stroke]))
