@@ -32,6 +32,7 @@ jobs:
       - name: 检查项目
         run: |
           npm run check
+          npm run build
           npm test
 
       - name: 构建并发布 Windows 安装包
