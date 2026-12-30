@@ -71,7 +71,6 @@
     if(!r.width&&!r.height)return
     const cx=(r.left+r.width/2-c.left-x)/scale, cy=(r.top+r.height/2-c.top-y)/scale
     autoFit=false
-    scale=Math.max(.001,Math.min(2.4,(c.width-80)/Math.max(24,r.width/scale),(c.height-80)/Math.max(24,r.height/scale)))
     x=c.width/2-cx*scale; y=c.height/2-cy*scale
   }
   export function focusNode(id:string){

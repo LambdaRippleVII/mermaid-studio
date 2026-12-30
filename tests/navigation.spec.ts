@@ -36,7 +36,7 @@ test('光标同词与文档补全',async({page})=>{
 })
 test('控制系统架构示例支持模块和节点聚焦',async({page})=>{
  await page.goto('/');await page.getByLabel('示例',{exact:true}).selectOption({label:'控制系统架构'})
- const svg=page.locator('.drawing svg');await expect(svg.locator('.cluster')).toHaveCount(5)
+ const svg=page.locator('.drawing svg');await expect(svg.locator('.cluster')).toHaveCount(5);const ratio=page.getByLabel('重置缩放')
  await svg.locator('.cluster text').first().click();await expect(svg.locator('[data-focus=far]').first()).toBeVisible();await page.getByText('显示全部',{exact:true}).click()
- await svg.locator('[data-ast="n:Vote"]').click();await expect(svg.locator('.node[data-focus=near]')).toHaveCount(4)
+ await svg.locator('[data-ast="n:Vote"]').click();await expect(svg.locator('.node[data-focus=near]')).toHaveCount(4);const after=await ratio.innerText();await svg.locator('[data-ast="n:Vote"]').click();await expect(ratio).toHaveText(after)
 })

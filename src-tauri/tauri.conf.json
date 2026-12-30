@@ -1,6 +1,6 @@
 {
   "productName": "Mermaid Studio",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "identifier": "com.lambdaripple.mermaidstudio",
   "build": {
     "beforeDevCommand": "npm run dev -- --port 5173 --strictPort",
