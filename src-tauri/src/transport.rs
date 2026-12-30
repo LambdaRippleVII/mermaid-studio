@@ -63,7 +63,7 @@ fn curl() -> Command {
 }
 
 fn response(bytes: Vec<u8>) -> Result<String> {
-    let mut text = String::from_utf8(bytes).map_err(|_| "模型返回的内容不是 UTF-8")?;
+    let text = String::from_utf8(bytes).map_err(|_| "模型返回的内容不是 UTF-8")?;
     let (json, status) = text.rsplit_once("\n__MERMAID_HTTP_STATUS__:").ok_or("模型响应缺少状态边界")?;
     let code = status.parse::<u16>().map_err(|_| "响应状态无效")?;
     if !(200..300).contains(&code) {
@@ -71,10 +71,14 @@ fn response(bytes: Vec<u8>) -> Result<String> {
             .and_then(|value| value.get("error").and_then(|error| error.get("message")).and_then(|message| message.as_str()).map(str::trim).filter(|message| !message.is_empty()).map(str::to_owned));
         return Err(match detail { Some(message) => format!("模型服务 HTTP {code}：{message}"), None => format!("模型服务 HTTP {code}，请检查接口、权限和服务状态。") });
     }
-    let len = json.len();
-    if len > LIMIT { return Err("模型回复过大".into()); }
-    text.truncate(len);
-    Ok(text)
+    let body = json.to_owned();
+    if body.len() > LIMIT { return Err("模型回复过大".into()); }
+    if body.trim_start().starts_with("<") {
+        let title = json.split("<title").nth(1).and_then(|s| s.split('>').nth(1)).and_then(|s| s.split("</title>").next()).map(str::trim).filter(|s| !s.is_empty()).unwrap_or("未提供标题");
+        let title: String = title.chars().take(160).collect();
+        return Err(format!("模型接口返回 HTML 页面：HTTP {code}；页面标题={title}。检查 API 路由、登录页、反向代理或 WAF 拦截。"));
+    }
+    Ok(body)
 }
 
 impl Requests {

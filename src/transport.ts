@@ -27,10 +27,11 @@ function serviceError(value:unknown){
 function json(text:string):any{
   try{return JSON.parse(text)}catch{throw Error("模型服务未返回有效 JSON，请确认接口为 OpenAI Chat Completions。")}
 }
-function normalize(raw:string):any{
+function htmlTitle(text:string){const title=/<title[^>]*>([\s\S]*?)<\/title>/i.exec(text)?.[1]?.replace(/<[^>]+>/g,"").trim();return title?title.slice(0,160):"未提供标题"}
+function normalize(raw:string,requestModel:string,baseURL:string):any{
   const text=raw.replace(/^﻿/,"").trim()
   if(!text)throw Error("模型服务返回空响应，请检查模型和接口配置。")
-  if(text.startsWith('<'))throw Error("模型接口返回了 HTML 页面，请检查 API 地址是否指向聊天接口。")
+  if(text.startsWith('<'))throw Error(`接口返回 HTML 页面：HTTP 200；服务商=${baseURL.replace(/\/+$/,"")}/chat/completions；模型=${requestModel}；页面标题=${htmlTitle(text)}。请检查 API 前缀/路由是否正确，或是否被登录页、反向代理、WAF 拦截。`)
   if(!/^(?:data:|event:|:)/m.test(text)){const value=json(text);serviceError(value);return value}
   let content="",reasoning="",finish:unknown=null,done=false,seen=false,id:unknown,model:unknown
   const calls=new Map<number,{id:string;type:string;function:{name:string;arguments:string}}>()
@@ -78,8 +79,8 @@ async function browserRequest(url:string,key:string,payload:string|undefined,sig
   catch{signal.throwIfAborted();throw Error("无法连接模型：浏览器可能被 CORS 拦截，请确认服务端允许当前来源、Authorization 和 Content-Type 预检；也请检查地址、DNS 和网络。") }
   if(!response.ok){
     let detail=""
-    try{const text=await response.text();if(text.trim())detail=providerError(JSON.parse(text),response.status)}catch{}
-    throw Error(detail||`模型服务 HTTP ${response.status}，请检查接口、权限和服务状态。`)
+    try{const text=await response.text();if(text.trim()){if(text.trimStart().startsWith("<"))detail=`接口返回 HTML 页面：HTTP ${response.status}；地址=${url}；页面标题=${htmlTitle(text)}。检查 API 路由、登录页、反向代理或 WAF 拦截。`;else detail=providerError(JSON.parse(text),response.status)}}catch{}
+    throw Error(detail||`模型服务 HTTP ${response.status}；地址=${url}；请检查接口、权限和服务状态。`)
   }
   const reader=response.body?.getReader();if(!reader)throw Error("模型服务返回空响应。")
   const decoder=new TextDecoder("utf-8",{fatal:true});let bytes=0,output=""
@@ -106,7 +107,7 @@ async function request(config:Access,kind:"chat"|"models",payload:string|undefin
   }finally{stop.removeEventListener("abort",abort)}
 }
 export async function chat(config:ModelConfig,body:Record<string,unknown>,signal:AbortSignal):Promise<any>{
-  return normalize(await request(config,"chat",JSON.stringify({model:config.model,...body,stream:false}),signal))
+  return normalize(await request(config,"chat",JSON.stringify({model:config.model,...body,stream:false}),signal),config.model,config.baseURL)
 }
 export async function testConnection(config:Access,signal:AbortSignal=new AbortController().signal):Promise<{models:string[];latencyMs:number}>{
   const started=performance.now();const models=await listModels(config,signal);return {models,latencyMs:Math.round(performance.now()-started)}

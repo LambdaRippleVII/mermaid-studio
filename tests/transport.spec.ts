@@ -23,12 +23,12 @@ test('stream false 的 SSE 拼接文本、推理和工具调用',async()=>{
   expect(message.content).toBe("你好");expect(message.reasoning_content).toBe("先分析");expect(message.tool_calls).toEqual([{id:"tool_1",type:"function",function:{name:"read_file",arguments:"{}"}}])
 })
 test('空响应、HTML、服务错误和中断流给安全错误',async()=>{
-  for(const [text,hint]of [["","空响应"],["<html>secret-not-to-leak</html>","HTML"],[JSON.stringify({error:{message:"模型不存在",code:"model_not_found",type:"invalid_request_error"}}),"服务返回错误"],["data: "+JSON.stringify({choices:[{delta:{content:"partial"}}]})+"\n\n","提前结束"]]){
+  for(const [text,hint]of [["","空响应"],["<html><title>Gateway Login</title>secret-not-to-leak</html>","页面标题=Gateway Login"],[JSON.stringify({error:{message:"模型不存在",code:"model_not_found",type:"invalid_request_error"}}),"服务返回错误"],["data: "+JSON.stringify({choices:[{delta:{content:"partial"}}]})+"\n\n","提前结束"]]){
     mock(text);let message="";try{await chat(config,{},signal())}catch(e){message=String(e)}expect(message).toContain(hint);expect(message).not.toContain(config.apiKey);if(hint==="服务返回错误"){expect(message).toContain("模型不存在");expect(message).toContain("model_not_found")}
   }
 })
 test('HTTP 错误不透出原始响应或密钥',async()=>{
-  mock("private-response-secret",401);await expect(chat(config,{},signal())).rejects.toThrow("HTTP 401")
+  mock(JSON.stringify({error:{message:"Unauthorized",code:"invalid_api_key"}}),401);await expect(chat(config,{},signal())).rejects.toThrow("HTTP 401");await expect(chat(config,{},signal())).rejects.toThrow("invalid_api_key");expect(String(await chat(config,{},signal()).catch(e=>e))).not.toContain(config.apiKey)
 })
 test('模型列表将完整聊天地址转为受限 models GET 并去重',async()=>{
   const urls:string[]=[],methods:string[]=[]
