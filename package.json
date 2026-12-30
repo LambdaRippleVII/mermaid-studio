@@ -1,7 +1,7 @@
 {
   "name": "mermaid-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,8 @@
     "@mermaid-js/language-service": "13.0.0",
     "@mermaid-js/language-service-monaco": "13.0.0",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-process": "2.4.0",
+    "@tauri-apps/plugin-updater": "2.14.1",
     "@types/pako": "^2.0.4",
     "diff": "^10.0.1",
     "dompurify": "^3.5.2",

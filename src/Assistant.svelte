@@ -3,6 +3,7 @@
   import {Paperclip,ArrowUp,Square,MessageSquarePlus,Settings2,X,Scan,FileText} from '@lucide/svelte'
   import {diffLines} from 'diff'
   import {models} from './providers.svelte'
+  import ModelPicker from './ModelPicker.svelte'
   import {runAgent} from './agent'
   import {renderDiagram} from './diagram'
   type Span={start:number;end:number;label:string}
@@ -28,15 +29,15 @@
     if(data.files.length){e.preventDefault();void attach(Array.from(data.files));return}
     const html=data.getData("text/html");if(html){e.preventDefault();void attach([],html)}
   }
-  function stop(){ request?.abort(); request=undefined; tools=[] }
+  function stop(){ const active=request;request=undefined;active?.abort();tools=[];if(active&&turns.at(-1)?.role==="user")turns.push({role:"assistant",content:"已停止。可以继续提问。"}) }
   onDestroy(stop)
   async function scroll(){await tick();if(log)log.scrollTop=log.scrollHeight}
   function fresh(){stop();batch++;parsing=false;attachments=[];turns=[];failure=question="";proposal=undefined}
   async function send(){
-    if(parsing||request||disabled||unresolved||!question.trim()||proposal)return
+    if(parsing||request||disabled||!question.trim()||proposal)return
     const config=models.active; if(!config){configure();return}
     const ctrl=new AbortController();request=ctrl;failure="";tools=[]
-    const original=source, text=question.trim(), ranges=$state.snapshot(spans)
+    const original=source, text=question.trim(), ranges=unresolved?[]:$state.snapshot(spans)
     const history=turns.map(({role,content})=>({role,content})).slice(-16)
     turns.push({role:"user",content:text});question="";void scroll()
     try{
@@ -72,7 +73,7 @@
       <div class={turn.role}>{turn.content}</div>
     {/each}
     {#if request}<div class="tools">{#each tools as label}<div>{label}</div>{/each}正在处理…</div>{/if}
-    {#if failure}<p class="error">{failure}</p>{/if}
+    {#if failure}<div class="error" role="alert"><strong>模型服务出错</strong><span>{failure}</span><small>请检查服务商地址、模型 ID、密钥和接口权限；可在设置中重新获取模型。</small></div>{/if}
     {#if proposal}<h3>修改预览</h3><div class="candidate">{@html proposal.svg}</div>
       <pre class="diff">{#each diffLines(proposal.original,proposal.next) as part}<span class={{plus:part.added,minus:part.removed}}>{part.added?"+ ":part.removed?"− ":"  "}{part.value}</span>{/each}</pre>
       {#if proposal.original!==source}<p>源码已变化，请拒绝旧建议后重试。</p>{/if}
@@ -81,7 +82,7 @@
   </div>
   <div class="compose">
     <div class="scope"><details><summary>{#if spans.length}<Scan size={14}/>全文 + {spans.length} 处选区{:else}<FileText size={14}/>{unresolved?"未定位选区":"当前文件全文"}{/if}</summary>
-      <div class="scope-info">{#if unresolved}请重新选择或清除选区。{:else}可修改当前文件全文。{#each spans as s}<pre>{source.slice(s.start,s.end)}</pre>{:else}<pre>{source}</pre>{/each}{/if}</div></details>
+      <div class="scope-info">{#if unresolved}未定位到源码的选区将作为提示；本次仍提供当前文件全文。{:else}可修改当前文件全文。{#each spans as s}<pre>{source.slice(s.start,s.end)}</pre>{:else}<pre>{source}</pre>{/each}{/if}</div></details>
       {#if spans.length||unresolved}<button aria-label="清除选区" title="清除选区" onclick={clear}><X size={14}/></button>{/if}
     </div>
     <div class="attachments">{#each attachments as file,i}<div class="attachment"><span title={file.name}>{file.name}</span><button disabled={!!request} aria-label={`移除 ${file.name}`} onclick={()=>attachments=attachments.filter((_,j)=>j!==i)}><X size={12}/></button></div>{/each}{#if parsing}正在本机解析…{/if}</div>
@@ -93,8 +94,8 @@
     <div class="sendbar">
       <input type="file" hidden multiple data-testid="attachment-input" accept="image/*,.docx,.pdf,.html,.htm,.md,.txt,.mmd,.mermaid" bind:this={files} onchange={()=>{void attach(Array.from(files.files??[]));files.value=""}}/>
       <button disabled={parsing||!!request} aria-label="添加附件" title="图片、DOCX、PDF、HTML 或文本" onclick={()=>files.click()}><Paperclip size={16}/></button>
-      {#if models.options.length}<select aria-label="对话模型" disabled={!!request||!!models.roleId} bind:value={models.selected}>{#each models.options as m}<option value={m.id}>{m.label}</option>{/each}</select>{:else}<button onclick={configure}>配置模型</button>{/if}
-      {#if request}<button aria-label="停止" class="end" onclick={stop}><Square size={16}/></button>{:else}<button aria-label="发送" class="primary end" disabled={parsing||disabled||!question.trim()||unresolved||!!proposal} onclick={send}><ArrowUp size={18}/></button>{/if}
+      {#if models.options.length}<ModelPicker disabled={!!request||!!models.roleId}/>{:else}<button onclick={configure}>配置模型</button>{/if}
+      {#if request}<button aria-label="停止" class="end" onclick={stop}><Square size={16}/></button>{:else}<button aria-label="发送" class="primary end" disabled={parsing||disabled||!question.trim()||!!proposal} onclick={send}><ArrowUp size={18}/></button>{/if}
     </div>
   </div>
 </aside>
@@ -119,11 +120,11 @@
   .agentbar,.sendbar{gap:4px;color:var(--muted);font-size:12px;min-width:0}
   .agentbar{border-top:1px solid var(--rule);padding-top:4px;justify-content:space-between}
   .compose select{font-size:12px;min-width:0;padding:4px;text-overflow:ellipsis}
-  .agentbar select{max-width:50%;color:var(--ink);font-weight:600}.sendbar select{flex:1}.compose select:hover{background:var(--surface)}
+  .agentbar select{max-width:50%;color:var(--ink);font-weight:600}.compose select:hover{background:var(--surface)}
   .ai button.primary{background:var(--accent);color:white}.ai button.primary:hover:not(:disabled){background:var(--accent-ink)}
   .sendbar button.primary{width:32px;height:32px;border-radius:8px;padding:4px}.attachments{flex-wrap:wrap;gap:4px;max-height:80px;overflow:auto}
   .attachments:not(:empty){padding-top:4px}.attachment{min-width:0;max-width:100%;gap:4px;border-radius:5px;border:1px solid var(--rule);font-size:12px;padding:2px 6px;overflow-wrap:anywhere}
   .attachment span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.attachment button{padding:0 2px;min-height:20px}
-  .candidate :global(svg){width:100%;height:auto}.diff{max-height:240px;overflow:auto}.minus,.error{background:#ffeae9;color:#922f2f}.plus{background:#def5eb;color:#166044}
+  .candidate :global(svg){width:100%;height:auto}.diff{max-height:240px;overflow:auto}.minus,.error{background:#ffeae9;color:#922f2f}.error{display:grid;gap:4px;border:1px solid #efb8b5;border-radius:8px;padding:10px 12px;margin:10px 0;line-height:1.6}.error strong{font-size:13px}.error span{overflow-wrap:anywhere}.error small{color:#8b5050}.plus{background:#def5eb;color:#166044}
   @media(max-height:560px){.compose{margin:4px 8px}.compose textarea{height:60px;min-height:48px}.attachments{max-height:36px}.scroll{padding:8px}}
 </style>

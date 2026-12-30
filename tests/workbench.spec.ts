@@ -24,11 +24,11 @@ test('模型设置关闭、两家服务商、独立参数和跨选区修改',asy
  const open=page.locator('header').getByLabel('设置',{exact:true}), dlg=page.locator('dialog.settings')
  await open.click();await dlg.getByLabel('关闭').click();await expect(dlg).not.toBeVisible();await open.click()
  for(const name of ['甲','乙']){
-  await dlg.getByRole('button',{name:'新增服务商'}).click();await dlg.getByLabel('服务商名称').fill(name);await dlg.getByLabel('接口地址').fill('https://model.example/v1');await dlg.getByLabel('调用名称').fill('first');await dlg.getByLabel('上下文窗口').fill('1M')
-  await dlg.getByText('新增模型').click();await dlg.getByLabel('调用名称').fill('second');await dlg.getByLabel('最大输出 Token').fill('8K');await dlg.getByLabel('API 密钥').fill('test-secret')
+  await dlg.getByRole('button',{name:'新增服务商'}).click();await dlg.getByTestId('provider-item').last().getByLabel('服务商名称').fill(name);await dlg.getByTestId('provider-item').last().getByLabel('接口地址').fill('https://model.example/v1');await dlg.getByTestId('provider-item').last().getByLabel('调用名称').fill('first');await dlg.getByTestId('provider-item').last().getByLabel('上下文窗口').fill('1M')
+  await dlg.getByTestId('provider-item').last().getByRole('button',{name:'新增模型',exact:true}).click();await dlg.getByTestId('provider-item').last().getByTestId('model-entry').last().getByLabel('调用名称').fill('second');await dlg.getByTestId('provider-item').last().getByTestId('model-entry').last().getByLabel('最大输出 Token').fill('8K');await dlg.getByTestId('provider-item').last().getByLabel('API 密钥').fill('test-secret')
  }
- await dlg.getByText('保存').click();await expect(page.locator('.sendbar option')).toHaveCount(4)
- await page.reload();await expect(page.locator('.sendbar option')).toHaveCount(4);await open.click();await expect(dlg.getByLabel('API 密钥')).toHaveValue('');await dlg.getByText('取消').click()
+ await dlg.getByText('保存').click();await page.getByLabel('对话模型',{exact:true}).click();await expect(page.locator('.model-option')).toHaveCount(4);await page.getByRole('button',{name:'second',exact:true}).last().click()
+ await page.reload();await page.getByLabel('对话模型',{exact:true}).click();await expect(page.locator('.model-option')).toHaveCount(4);await page.getByRole('button',{name:'second',exact:true}).last().click();await open.click();await dlg.getByTestId('provider-item').last().locator('summary').click();await expect(dlg.getByTestId('provider-item').last().getByLabel('API 密钥')).toHaveValue('');await dlg.getByText('取消').click()
  const seen:any[]=[];await page.route('https://model.example/v1/chat/completions',async route=>{
    const body=route.request().postDataJSON();seen.push(body);const data=JSON.parse(body.messages.filter((m:any)=>m.role==='user').at(-1).content)
    const message=seen.length===1?{content:'这是订单流程'}:seen.length===2?{content:null,tool_calls:[{id:'a',type:'function',function:{name:'propose_edit',arguments:JSON.stringify({replacements:[data.source.replace('确认付款','完成付款')]})}}]}:{content:'请确认修改'}
@@ -56,8 +56,8 @@ test('四种导出与本地分享',async({page})=>{
 })
 test('全局提示词、自定义角色和推理档位设置',async({page})=>{
  await page.goto('/');const dlg=page.locator('dialog.settings');await page.locator('header button[title="设置"]').click()
- await dlg.getByRole('button',{name:'新增服务商'}).click();await dlg.getByLabel('服务商名称').fill('设置验收');await dlg.getByLabel('接口地址').fill('https://model.example/v1');await dlg.getByLabel('调用名称').fill('thinking-model')
- await dlg.getByLabel('显示名称').fill('深度模型');await dlg.getByLabel('上下文窗口').fill('1M');await dlg.getByLabel('最大输出 Token').fill('32K');await dlg.getByLabel('图片识别').check();await dlg.getByLabel('支持思考').check()
+ await dlg.getByRole('button',{name:'新增服务商'}).click();await dlg.getByTestId('provider-item').last().getByLabel('服务商名称').fill('设置验收');await dlg.getByTestId('provider-item').last().getByLabel('接口地址').fill('https://model.example/v1');await dlg.getByTestId('provider-item').last().getByLabel('调用名称').fill('thinking-model')
+ await dlg.getByLabel('显示名称').fill('深度模型');await dlg.getByTestId('provider-item').last().getByLabel('上下文窗口').fill('1M');await dlg.getByLabel('最大输出 Token').fill('32K');await dlg.getByLabel('图片识别').check();await dlg.getByLabel('支持思考').check()
  await dlg.getByRole('button',{name:'全局提示词'}).click();await dlg.getByLabel('全局系统提示词').fill('始终用中文回答')
  await dlg.getByRole('button',{name:'角色',exact:true}).click();await dlg.getByRole('button',{name:'新增角色'}).click();await dlg.getByLabel('角色名称').fill('架构顾问');await dlg.getByLabel('角色提示词').fill('优先考虑可维护性')
  await dlg.getByRole('button',{name:'保存'}).click();await page.getByLabel('角色',{exact:true}).selectOption({label:'架构顾问'});await page.getByLabel('思考档位',{exact:true}).selectOption({label:'high'})
@@ -88,3 +88,4 @@ test('多节点框选、高亮及清空范围',async({page})=>{
   await page.getByLabel('清除选区').click();await expect(page.locator('.scope summary')).toHaveText('当前文件全文')
   await expect(page.locator('.picked')).toHaveCount(0)
 })
+test('浏览器预览安全提示更新仅在桌面版可用',async({page})=>{await page.goto('/');await page.getByLabel('检查更新',{exact:true}).click();await expect(page.getByLabel('软件更新')).toBeVisible();await expect(page.locator('.update-dialog')).toContainText('仅在 Windows 桌面版启用');await page.getByLabel('关闭更新').click()})

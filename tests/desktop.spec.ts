@@ -19,7 +19,7 @@ test('Windows 内嵌工作台、Monaco 和 Mermaid 渲染', async () => {
       await page.waitForURL('http://tauri.localhost/**',{timeout:10000})
       await expect(page.locator('.monaco-editor').first()).toBeVisible()
       await expect(page.locator('.drawing svg')).toContainText('确认')
-      const viewport=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));expect(viewport.w).toBeLessThanOrEqual(1120);expect(viewport.h).toBeLessThanOrEqual(720)
+      const viewport=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));expect(viewport.w).toBeGreaterThanOrEqual(900);expect(viewport.w).toBeLessThanOrEqual(1600);expect(viewport.h).toBeGreaterThanOrEqual(580);expect(viewport.h).toBeLessThanOrEqual(1000)
       await expect(page.locator('.code h2')).toHaveText('first.mmd')
       expect(await page.evaluate(()=> '__TAURI_INTERNALS__' in window)).toBe(true)
       await page.getByRole('button',{name:'新建图表'}).click()

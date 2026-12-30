@@ -42,8 +42,10 @@ fn main() {
         .manage(Workspace::default())
         .manage(SingleFiles::default())
         .manage(transport::Requests::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![choose_project, read_diagram, save_diagram, choose_file, startup_file, save_single, windows_integration,
-            transport::chat_request, transport::cancel_chat, transport::save_export])
+            transport::chat_request, transport::models_request, transport::cancel_chat, transport::save_export])
         .run(tauri::generate_context!())
         .expect("Mermaid Studio 无法启动");
 }

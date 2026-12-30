@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="493" height="370" viewBox="0 0 493 370">
+<defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#172a44"/><stop offset="1" stop-color="#0e494c"/></linearGradient></defs>
+<rect width="493" height="370" fill="url(#a)"/>
+<path d="M0 292 135 154l78 78 113-121 167 174v85H0z" fill="#0a383d" opacity=".62"/>
+<g fill="none" stroke="#b6efe1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M105 102h83v54h-83zM188 129h66v52M254 181h63v55M188 156h-56v75h77"/><path d="m241 173 13 8-13 8m47 34 16 12-16 12m-91-39-12 12 12 12"/></g>
+<g fill="#fff"><circle cx="105" cy="129" r="8"/><circle cx="254" cy="181" r="8"/><circle cx="317" cy="236" r="8"/><circle cx="153" cy="231" r="8"/></g>
+<text x="32" y="324" font-size="23" font-family="Segoe UI,Microsoft YaHei,sans-serif" fill="#fff" font-weight="600">Mermaid Studio</text>
+<text x="33" y="349" font-size="13" font-family="Segoe UI,Microsoft YaHei,sans-serif" fill="#b7d7d4">让复杂架构清晰可读</text>
+</svg>

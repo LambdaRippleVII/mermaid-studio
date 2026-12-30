@@ -14,9 +14,9 @@
 
 ## 下载与安装
 
-项目发布后，可从 [GitHub Releases](https://github.com/LambdaRippleVII/mermaid-studio/releases) 下载 Windows x64 安装包或便携版。便携版解压后直接运行 `mermaid-studio.exe`。Windows 需要 WebView2 Runtime；Windows 10/11 通常已预装。
+从 [雨云更新源下载 Windows 中文安装包](https://mermaid-studio-update.qll.dpdns.org/latest.json)（版本清单中的 url 为安装器地址）。GitHub Releases 尚未同步。便携版解压后直接运行 `mermaid-studio.exe`。Windows 需要 WebView2 Runtime；Windows 10/11 通常已预装。
 
-Windows 程序目前未签名，系统可能显示 SmartScreen 提示。发布说明和校验信息应以对应 Release 页面为准。
+自动更新包已经过 Tauri updater 签名；Windows Authenticode 代码签名尚未配置，系统仍可能显示 SmartScreen 提示。发布说明和校验信息应以对应 Release 页面为准。
 
 ## 快速开始
 
@@ -34,6 +34,12 @@ Windows 程序目前未签名，系统可能显示 SmartScreen 提示。发布�
 
 助手最多运行 8 轮工具调用、16 次工具操作。修改以整份源码差异和图形预览呈现，只有点击应用后才写入编辑器；它不会自行保存磁盘文件。API 密钥不写入 localStorage。
 
+## 软件更新
+
+Windows 桌面版启动 5 秒后自动检查更新，无更新和网络失败不弹窗。顶部“检查更新”可手动检查，也可关闭启动检查。先下载并验证签名，再点击安装；安装前检查所有打开文件的未保存状态。Windows 安装过程会退出并重启应用。
+
+更新源采用 `https://mermaid-studio-update.qll.dpdns.org/latest.json`；Cloudflare 公网使用 443，服务器独立服务仅监听 `127.0.0.1:6453`，由 Nginx 转发。私钥只在发布机 AppData 保存并限制当前用户访问，必须自行安全备份；丢失后无法向已安装客户端签发更新。
+
 ## 从源码构建
 
 环境：Node.js 24、npm、Rust MSVC 工具链、Microsoft C++ Build Tools、Windows SDK 和 WebView2 Runtime。
@@ -49,6 +55,7 @@ npm run tauri -- dev
 生成 Windows NSIS 发布包：
 
 ```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "C:\安全目录\mermaid-studio-updater.key"
 npm run tauri -- build --bundles nsis
 ```
 

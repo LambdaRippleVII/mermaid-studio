@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { getCurrentWindow } from '@tauri-apps/api/window'
+  import UpdateCenter from './UpdateCenter.svelte'
   import { LogicalSize, LogicalPosition } from '@tauri-apps/api/dpi'
   import FileTabs from './FileTabs.svelte'
   import Splitter from './Splitter.svelte'
@@ -19,7 +20,7 @@
   import Canvas from './Canvas.svelte'
   import ExportMenu from './ExportMenu.svelte'
   import Assistant from './Assistant.svelte'
-  import {Search,FileText,Workflow,FolderOpen,FilePlus2,Save,PanelLeft,PanelRight,CodeXml,Settings2,History} from '@lucide/svelte'
+  import {RefreshCw,Search,FileText,Workflow,FolderOpen,FilePlus2,Save,PanelLeft,PanelRight,CodeXml,Settings2,History} from '@lucide/svelte'
   let loadId=0, projectVersion=$state(0)
   type Doc = { external?:boolean;singleId?:string; name: string; text: string; dirty: boolean; file?: File; previous?:string;versions?:string[]; unread?:boolean; original?:string }
   type Span = { start:number; end:number; label:string }
@@ -33,7 +34,7 @@
   let editor=$state<ReturnType<typeof CodeEditor>>(), canvas=$state<ReturnType<typeof Canvas>>(), settings:ReturnType<typeof ModelSettings>
   let spans=$state<Span[]>([]),unresolved=$state(false),renderId=0
   let tree=$state(innerWidth>=1160), code=$state(innerWidth>=840), ai=$state(innerWidth>=740)
-  let fileTabs:ReturnType<typeof FileTabs>
+  let fileTabs:ReturnType<typeof FileTabs>, updateCenter:ReturnType<typeof UpdateCenter>
   let openFiles=$state([initial.name]), outline=$state(false)
   const tabs=$derived.by(()=>{
     const lookup=new Map(docs.map(d=>[d.name,d]))
@@ -237,6 +238,7 @@
   <ExportMenu {svg} {source} filename={current.name}/>
   <button aria-label="历史记录" title="当前文件会话历史" onclick={()=>historyDialog.showModal()}><History size={17}/></button>
   <RenderSettings {svg}/>
+  <button aria-label="检查更新" title="检查更新" onclick={()=>updateCenter.open()}><RefreshCw size={16}/><span>检查更新</span></button>
   <button class="end" title="项目栏" aria-label="项目栏" aria-pressed={tree} onclick={()=>tree=!tree}><PanelLeft size={17}/></button>
   <button title="源码栏" aria-label="源码栏" aria-pressed={code} onclick={()=>code=!code}><CodeXml size={17}/></button>
   <button title="助手栏" aria-label="助手栏" aria-pressed={ai} onclick={()=>ai=!ai}><PanelRight size={17}/></button>
@@ -271,5 +273,6 @@
 </main>
 <ProjectSearch bind:this={finder} names={docs.map(d=>d.name)} read={searchText} {jump}/>
 <ModelSettings bind:this={settings}/>
+<UpdateCenter bind:this={updateCenter} hasUnsaved={docs.some(d=>d.dirty)}/>
 <dialog class="history" bind:this={historyDialog}><h2>当前文件 · 本次会话<button class="end" onclick={()=>historyDialog.close()}>关闭</button></h2>
 {#each current.versions??[] as version,i}<details><summary>版本 {i+1} · {version.length} 字符</summary><pre>{version}</pre><button onclick={()=>{apply(version);historyDialog.close()}}>恢复此版本</button></details>{:else}<p>编辑后会保留最近 12 个快照，关闭应用后清除。</p>{/each}</dialog>

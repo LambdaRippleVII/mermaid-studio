@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
+<defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#172a44"/><stop offset="1" stop-color="#063c43"/></linearGradient></defs>
+<rect width="164" height="314" fill="url(#bg)"/>
+<path d="M0 247 52 193l28 29 43-53 41 46v99H0z" fill="#0d3038" opacity=".8"/>
+<g fill="none" stroke="#9ee7d6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="38" y="75" width="34" height="30" rx="5"/><rect x="94" y="146" width="34" height="30" rx="5"/><rect x="32" y="208" width="38" height="30" rx="5"/><path d="M72 90h34v56M94 161H51v47"/></g>
+<g fill="#fff"><circle cx="72" cy="90" r="5"/><circle cx="94" cy="161" r="5"/><circle cx="51" cy="208" r="5"/></g>
+<text x="20" y="266" font-size="15" font-family="Microsoft YaHei,sans-serif" fill="#fff" font-weight="600">Mermaid</text><text x="20" y="287" font-size="15" font-family="Microsoft YaHei,sans-serif" fill="#fff" font-weight="600">Studio</text><text x="20" y="303" font-size="8" font-family="Microsoft YaHei,sans-serif" fill="#b8d5d1">图表与架构设计工具</text>
+</svg>

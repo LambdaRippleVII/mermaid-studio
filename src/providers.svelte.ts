@@ -29,8 +29,6 @@ const storageName = 'mermaid-studio.providers.v1'
 
 function endpoint(value: string): string {
   const url = new URL(value.trim())
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw Error()
   if (url.username || url.password || /[?#]/.test(value)) throw Error()
   return url.href.replace(/\/+$/, '')
 }
@@ -72,7 +70,7 @@ function normalize(input: Preferences): Preferences {
     names.add(name)
     let baseURL: string
     try { baseURL = endpoint(p.baseURL) }
-    catch { throw Error(`请检查“${name}”的接口地址：使用 HTTPS 或本机 HTTP，不含账号、查询参数和片段。`) }
+    catch { throw Error(`请检查“${name}”的接口地址：填写完整的 HTTP/HTTPS API 地址，不含账号、查询参数和片段。`) }
     const aliases = new Set<string>()
     const entries = p.entries.map(e => {
       const model = required(e.model, `请填写“${name}”的模型调用 ID。`)
@@ -148,6 +146,7 @@ function persistChoice() {
   catch { /* Keep session choices usable when local storage is unavailable. */ }
 }
 export const models = {
+  get groups(){return state.providers.map(p=>({id:p.id,name:p.name,models:p.entries.map(e=>({id:e.id,label:e.displayName||e.model,model:e.model}))}))},
   get options() { return state.providers.flatMap(p => p.entries.map(e => ({id:e.id, label:`${p.name} / ${e.displayName || e.model}`}))) },
   get selected() { return selected() },
   set selected(id: string) {

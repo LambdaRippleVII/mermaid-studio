@@ -6,3 +6,6 @@ test-results/
 playwright-report/
 .env*
 .tools/
+TAURI_SIGNING_PRIVATE_KEY*
+*.key
+*.key.pub

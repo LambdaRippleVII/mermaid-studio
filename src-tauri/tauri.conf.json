@@ -1,6 +1,6 @@
 {
   "productName": "Mermaid Studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.lambdaripple.mermaidstudio",
   "build": {
     "beforeDevCommand": "npm run dev -- --port 5173 --strictPort",
@@ -29,7 +29,9 @@
             "main"
           ],
           "permissions": [
-            "core:default"
+            "core:default",
+            "updater:default",
+            "process:allow-restart"
           ]
         }
       ]
@@ -37,11 +39,31 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": [
       "nsis"
     ],
+    "windows": {
+      "nsis": {
+        "languages": ["SimpChinese"],
+        "customLanguageFiles": {"SimpChinese": "zh-CN.nsh"},
+        "startMenuFolder": "Mermaid Studio",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "installer-header.bmp",
+        "sidebarImage": "installer-sidebar.bmp"
+      }
+    },
     "icon": [
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIxQUZFOUYyMEYyMURDNjkKUldScDNDRVA4dW12c1docTlPcEpHb2xXVytnSVlha1BUdVY5MXJNQk4xVjAzOWpyY0gzVjVybVgK",
+      "endpoints": ["https://mermaid-studio-update.qll.dpdns.org/latest.json"],
+      "requireSignedVersion": true,
+      "windows": {"installMode": "passive"}
+    }
   }
 }

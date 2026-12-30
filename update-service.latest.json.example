@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "notes": "请在此填写中文更新说明。",
+  "pub_date": "2026-12-29T20:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "替换为对应 .sig 文件的完整文本",
+      "url": "https://mermaid-studio-update.qll.dpdns.org/release/MermaidStudio_0.2.0_x64-setup.exe"
+    }
+  }
+}
