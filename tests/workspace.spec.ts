@@ -8,9 +8,9 @@ test('标签切换、撤销、关闭和右键副本',async({page})=>{
  await page.locator('.file-tabs .close').last().click();await expect(tabs).toHaveCount(2);await expect(page.locator('.project nav')).toContainText('副本')
 })
 test('分栏拖动、键盘调整与刷新恢复',async({page})=>{
- await page.goto('/');const bar=page.locator('.splitter').last();const width=()=>page.locator('.assistant-host').evaluate(el=>el.clientWidth);const before=await width();const b=(await bar.boundingBox())!
+ await page.goto('/');await page.getByLabel('AI 助手',{exact:true}).click();const bar=page.locator('.splitter').last();const width=()=>page.locator('.assistant-host').evaluate(el=>el.clientWidth);const before=await width();const b=(await bar.boundingBox())!
  await page.mouse.move(b.x+3,b.y+70);await page.mouse.down();await page.mouse.move(b.x-37,b.y+70,{steps:4});await page.mouse.up();await expect.poll(width).toBe(before+40)
- await page.reload();await expect.poll(width).toBe(before+40);await bar.press('Home');await expect.poll(width).toBe(before)
+ await page.reload();await page.getByLabel('AI 助手',{exact:true}).click();await expect.poll(width).toBe(before+40);await page.locator('.splitter').last().press('Home');await expect.poll(width).toBe(before)
 })
 test('大纲定位、引用重命名与缩略图',async({page})=>{
  await page.goto('/');const svg=page.locator('.drawing svg');await expect(svg).toContainText('提交订单')

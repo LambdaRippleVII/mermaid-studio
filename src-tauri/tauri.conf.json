@@ -1,6 +1,6 @@
 {
   "productName": "Mermaid Studio",
-  "version": "0.2.1",
+  "version": "0.2.3",
   "identifier": "com.lambdaripple.mermaidstudio",
   "build": {
     "beforeDevCommand": "npm run dev -- --port 5173 --strictPort",
@@ -61,7 +61,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIxQUZFOUYyMEYyMURDNjkKUldScDNDRVA4dW12c1docTlPcEpHb2xXVytnSVlha1BUdVY5MXJNQk4xVjAzOWpyY0gzVjVybVgK",
-      "endpoints": ["https://mermaid-studio-update.qll.dpdns.org/latest.json"],
+      "endpoints": ["https://github.com/LambdaRippleVII/mermaid-studio/releases/latest/download/latest.json"],
       "requireSignedVersion": true,
       "windows": {"installMode": "passive"}
     }

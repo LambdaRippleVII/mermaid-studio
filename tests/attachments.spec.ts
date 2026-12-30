@@ -4,7 +4,7 @@ import {strToU8, zipSync} from 'fflate'
 test('离线提取 HTML、DOCX、纯文本，支持移除', async ({page}) => {
   let network = false
   await page.route('https://attachment.invalid/**', route=>{ network = true; return route.abort() })
-  await page.goto('/')
+  await page.goto('/');await page.getByLabel('AI 助手',{exact:true}).click()
   const input = page.getByTestId('attachment-input')
   const doc = zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>订单审核</w:t></w:r></w:p></w:body></w:document>')})
   const sample = [
@@ -22,7 +22,7 @@ test('离线提取 HTML、DOCX、纯文本，支持移除', async ({page}) => {
 })
 
 test('拒绝解包后超限的 DOCX 和旧版 DOC', async ({page})=>{
-  await page.goto('/')
+  await page.goto('/');await page.getByLabel('AI 助手',{exact:true}).click()
   const input = page.getByTestId('attachment-input')
   await input.setInputFiles({ name:'旧文件.doc', mimeType:'application/msword', buffer:Buffer.from('doc') })
   await expect(page.getByText(/旧版 DOC/)).toBeVisible()

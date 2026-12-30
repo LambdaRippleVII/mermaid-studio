@@ -74,6 +74,7 @@
     if(accept&&source===proposal.original)apply(proposal.next)
     turns.push({role:"assistant",content:accept?"已应用修改。":"已拒绝修改。"});proposal=undefined;void scroll()
   }
+  function retry(){if(question.trim()&&!request)void send()}
 </script>
 <aside class="ai">
   <h2><Bot size={17}/>AI 助手 <button class="end" title="新对话" aria-label="新对话" onclick={fresh}><MessageSquarePlus size={17}/></button><button title="模型设置" aria-label="模型设置" onclick={configure}><Settings2 size={17}/></button></h2>
@@ -86,7 +87,7 @@
       <div class={turn.role}>{turn.content}</div>
     {/each}
     {#if request}<div class="tools">{#each tools as label}<div>{label}</div>{/each}正在处理…</div>{/if}
-    {#if failure}<div class="error" role="alert"><strong>模型请求未完成</strong><span>{failure}</span><small>{errorHint}</small><button onclick={configure}>打开模型设置</button></div>{/if}
+    {#if failure}<div class="error" role="alert"><strong>模型请求未完成</strong><span>{failure}</span><small>{errorHint}</small><div class="error-actions"><button onclick={retry} disabled={!question.trim()}>重试</button><button onclick={configure}>打开模型设置</button></div></div>{/if}
     {#if proposal}<h3>修改预览</h3><div class="candidate">{@html proposal.svg}</div>
       <pre class="diff">{#each diffLines(proposal.original,proposal.next) as part}<span class={{plus:part.added,minus:part.removed}}>{part.added?"+ ":part.removed?"− ":"  "}{part.value}</span>{/each}</pre>
       {#if proposal.original!==source}<p>源码已变化，请拒绝旧建议后重试。</p>{/if}
@@ -138,6 +139,6 @@
   .sendbar button.primary{width:32px;height:32px;border-radius:8px;padding:4px}.attachments{flex-wrap:wrap;gap:4px;max-height:80px;overflow:auto}
   .attachments:not(:empty){padding-top:4px}.attachment{min-width:0;max-width:100%;gap:4px;border-radius:5px;border:1px solid var(--rule);font-size:12px;padding:2px 6px;overflow-wrap:anywhere}
   .attachment span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.attachment button{padding:0 2px;min-height:20px}
-  .candidate :global(svg){width:100%;height:auto}.diff{max-height:240px;overflow:auto}.minus,.error{background:#ffeae9;color:#922f2f}.error{display:grid;gap:4px;border:1px solid #efb8b5;border-radius:8px;padding:10px 12px;margin:10px 0;line-height:1.6}.error strong{font-size:13px}.error span{overflow-wrap:anywhere}.error small{color:#8b5050}.error button{justify-self:start;margin-top:4px;color:#7b3434}.plus{background:#def5eb;color:#166044}
+  .candidate :global(svg){width:100%;height:auto}.diff{max-height:240px;overflow:auto}.minus,.error{background:#ffeae9;color:#922f2f}.error{display:grid;gap:4px;border:1px solid #efb8b5;border-radius:8px;padding:10px 12px;margin:10px 0;line-height:1.6}.error strong{font-size:13px}.error span{overflow-wrap:anywhere}.error small{color:#8b5050}.error-actions{display:flex;gap:6px;flex-wrap:wrap}.error button{justify-self:start;margin-top:4px;color:#7b3434}.plus{background:#def5eb;color:#166044}
   @media(max-height:560px){.compose{margin:4px 8px}.compose textarea{height:60px;min-height:48px}.attachments{max-height:36px}.scroll{padding:8px}}
 </style>

@@ -221,7 +221,18 @@
   }
 
   function selectText(next:Span[]){canvas?.clearSelection();spans=next;unresolved=false}
-  function selectShapes(next:Span[]){editor?.clearSelection();spans=next;unresolved=!next.length}
+  async function selectShapes(next:Span[]){
+    editor?.clearSelection();spans=next;unresolved=!next.length
+    const first=next[0]
+    if(!first)return
+    code=true;await tick()
+    const before=source.slice(0,first.start)
+    editor?.reveal(before.split("\n").length,first.start-before.lastIndexOf("\n"),first.end-first.start)
+  }
+  async function jumpRenderError(line:number){
+    if(!Number.isSafeInteger(line)||line<1)return
+    code=true;await tick();editor?.reveal(line,1)
+  }
   function apply(text:string){current.previous=source;change(text,true);void tick().then(()=>editor?.focus())}
 </script>
 <svelte:window onbeforeunload={(e)=>{if(docs.some(d=>d.dirty)){e.preventDefault();e.returnValue=true}}}/>
@@ -267,7 +278,7 @@
 <footer>{source.split("\n").length} 行 · UTF-8</footer></section>
 
 {#if code}<Splitter pane="code"/>{/if}
-<Canvas {hoverOffset} onhover={ranges=>hoverRanges=ranges} bind:this={canvas} {source} {svg} {error} {notice} onselect={selectShapes}/>
+<Canvas {hoverOffset} onhover={ranges=>hoverRanges=ranges} bind:this={canvas} {source} {svg} {error} {notice} onselect={selectShapes} onerrorjump={jumpRenderError}/>
 {#if ai}<Splitter pane="ai"/>{/if}
 <div class="assistant-host" hidden={!ai}>{#key current}<Assistant {svg} {source} {spans} {unresolved} disabled={!!current.unread} clear={reset} configure={()=>settings.open()} {apply}/>{/key}</div>
 </main>

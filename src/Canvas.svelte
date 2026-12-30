@@ -4,9 +4,9 @@
 
   import {hoverIndex} from './hover'
   type Span = { start: number; end: number; label: string }
-  type Props = { svg: string; source: string; error: string; notice: string; hoverOffset?:number|null; onhover?:(ranges:{start:number;end:number}[])=>void; onselect: (spans: Span[]) => void }
+  type Props = { svg: string; source: string; error: string; notice: string; hoverOffset?:number|null; onhover?:(ranges:{start:number;end:number}[])=>void; onselect: (spans: Span[]) => void; onerrorjump?: (line:number) => void }
   type Gesture = { id: number; pan: boolean; target: Element|null; startX: number; startY: number; x: number; y: number; baseX: number; baseY: number }
-  let { svg, source, error, notice, onselect, hoverOffset=null, onhover }: Props = $props()
+  let { svg, source, error, notice, onselect, onerrorjump, hoverOffset=null, onhover }: Props = $props()
   let panel: HTMLElement, canvas=$state<HTMLDivElement>(null!)
   let hand = $state(false), space = $state(false), full = $state(false), overlay = $state(false), showMap = $state(false)
   let mapCanvas=$state<HTMLCanvasElement>(null!)
@@ -205,7 +205,7 @@
   <div class={["canvas", {hand:space || hand,panning:gesture?.pan}]} bind:this={canvas}
     role="group" tabindex="-1" aria-label="流程图节点框选" onpointerleave={()=>pointed=null} onpointerover={track} onpointerdown={start} onpointermove={move}
     onpointerup={finish} onpointercancel={cancel} onlostpointercapture={e => {if(gesture?.id===e.pointerId) cancel()}}>
-    {#if error}<pre>{error}</pre>{:else}
+    {#if error}<div class="render-error"><strong>图表无法渲染</strong><pre>{error}</pre>{#if /(?:line|行)\s*\D*\s*(\d+)/i.test(error)}<button onclick={()=>onerrorjump?.(Number(error.match(/(?:line|行)\s*\D*\s*(\d+)/i)?.[1]))}>跳到错误行</button>{/if}</div>{:else}
       <div class="drawing" style:width={`${width}px`} style:height={`${height}px`} style:transform={`translate(${x}px,${y}px) scale(${scale})`}>{@html svg}</div>
     {/if}
     {#if showMap}<canvas class="minimap" bind:this={mapCanvas} aria-label="交互式图表缩略图" onpointerdown={e=>{e.stopPropagation();mapCanvas.setPointerCapture(e.pointerId);moveMap(e)}} onpointermove={e=>{if(mapCanvas.hasPointerCapture(e.pointerId))moveMap(e)}}></canvas>{/if}
@@ -241,7 +241,7 @@
   .drawing :global([data-focus="far"]){opacity:.16!important}
   .drawing :global([data-focus="near"]){opacity:1!important;filter:drop-shadow(0 1px 2px #087a7270)}
   .marquee{position:absolute;pointer-events:none;background:#087a721a;border:1px solid var(--accent);box-sizing:border-box}
-  pre{margin:0;padding:16px;max-height:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff3f3;color:#902432;user-select:text;cursor:text;touch-action:auto}
+  .render-error{display:grid;gap:8px;align-content:start;padding:16px;max-height:100%;overflow:auto;background:#fff3f3;color:#902432}.render-error strong{font-size:14px}.render-error pre{padding:0;background:transparent}.render-error button{justify-self:start;border:1px solid #d99aa0;border-radius:6px;padding:6px 10px;background:#fff;color:#902432;cursor:pointer}.render-error button:hover{background:#ffe5e7}
   .status{padding:6px 12px;min-height:32px;font-size:12px;line-height:20px;border-top:1px solid var(--rule);color:var(--muted);background:white;overflow-wrap:anywhere}
   @container (max-width:385px){strong{display:none}.bar button{padding:0 4px}.bar{padding-inline:4px}}
   @container (max-width:320px){.bar{flex-wrap:wrap;justify-content:center}.gap{display:none}.bar .ratio{min-width:44px}}

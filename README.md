@@ -14,7 +14,7 @@
 
 ## 下载与安装
 
-从 [雨云更新源下载 Windows 中文安装包](https://mermaid-studio-update.qll.dpdns.org/latest.json)（版本清单中的 url 为安装器地址）。GitHub Releases 尚未同步。便携版解压后直接运行 `mermaid-studio.exe`。Windows 需要 WebView2 Runtime；Windows 10/11 通常已预装。
+从 [GitHub Releases](https://github.com/LambdaRippleVII/mermaid-studio/releases) 下载 Windows 中文安装包。桌面版更新器读取 GitHub Release 中的 `latest.json` 和安装器资产，不再依赖独立更新服务器。便携版解压后直接运行 `mermaid-studio.exe`。Windows 需要 WebView2 Runtime，Windows 10/11 通常已预装。
 
 自动更新包已经过 Tauri updater 签名；Windows Authenticode 代码签名尚未配置，系统仍可能显示 SmartScreen 提示。发布说明和校验信息应以对应 Release 页面为准。
 
@@ -32,13 +32,13 @@
 
 发送消息时，助手会获得当前图表全文、当前选区、对话历史以及本轮添加的附件；选区只是重点提示，允许对文件任意位置提出修改。其他项目文件不会自动提交。模型服务商会收到实际发出的提示词和附件，请按其隐私政策管理数据。
 
-助手最多运行 8 轮工具调用、16 次工具操作。修改以整份源码差异和图形预览呈现，只有点击应用后才写入编辑器；它不会自行保存磁盘文件。API 密钥不写入 localStorage。
+助手最多运行 48 轮对话、192 次工具操作。修改以整份源码差异和图形预览呈现，只有点击应用后才写入编辑器；它不会自行保存磁盘文件。API 密钥不写入 localStorage。
 
 ## 软件更新
 
 Windows 桌面版启动 5 秒后自动检查更新，无更新和网络失败不弹窗。顶部“检查更新”可手动检查，也可关闭启动检查。先下载并验证签名，再点击安装；安装前检查所有打开文件的未保存状态。Windows 安装过程会退出并重启应用。
 
-更新源采用 `https://mermaid-studio-update.qll.dpdns.org/latest.json`；Cloudflare 公网使用 443，服务器独立服务仅监听 `127.0.0.1:6453`，由 Nginx 转发。私钥只在发布机 AppData 保存并限制当前用户访问，必须自行安全备份；丢失后无法向已安装客户端签发更新。
+更新源采用 `https://github.com/LambdaRippleVII/mermaid-studio/releases/latest/download/latest.json`。GitHub Actions 在推送 `v*` 标签后执行检查、测试、签名构建并创建 Release。私钥通过 GitHub Actions Secret 提供，不能提交到仓库；丢失后无法向已安装客户端签发更新。
 
 ## 从源码构建
 
@@ -60,6 +60,8 @@ npm run tauri -- build --bundles nsis
 ```
 
 输出位于 `src-tauri/target/release/bundle/nsis/`。项目 Playwright 配置使用已安装的 Microsoft Edge；桌面冒烟可单独运行 `STUDIO_DESKTOP=1 npx playwright test tests/desktop.spec.ts`。Rust 单元测试：
+
+GitHub Release 发布需要在仓库 Secrets 中配置 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，然后推送形如 `v0.2.3` 的标签。
 
 ```powershell
 cd src-tauri

@@ -55,7 +55,9 @@
       'semanticHighlighting.enabled': true, fixedOverflowWidgets: true,
       quickSuggestions: true, suggestOnTriggerCharacters: true,
       find: { seedSearchStringFromSelection: 'selection', addExtraSpaceOnTop: true },
-      wordBasedSuggestions: 'currentDocument'
+      wordBasedSuggestions: 'currentDocument',
+      bracketPairColorization: { enabled: true },
+      guides: { indentation: true, bracketPairs: true }
     })
     marks = instance.createDecorationsCollection()
     sourceMarks = instance.createDecorationsCollection()

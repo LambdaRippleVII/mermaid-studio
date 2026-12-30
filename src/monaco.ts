@@ -59,15 +59,29 @@ self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 monaco.editor.defineTheme('diagram-paper', {
   base: 'vs', inherit: true,
   rules: [
-    { token: 'keyword', foreground: '2056B6', fontStyle: 'bold' },
-    { token: 'comment', foreground: '55726A' },
-    { token: 'string', foreground: '126B62' }
+    { token: 'keyword', foreground: '2457B8', fontStyle: 'bold' },
+    { token: 'keyword.flowchart', foreground: '2457B8', fontStyle: 'bold' },
+    { token: 'keyword.diagram', foreground: '7C3AED', fontStyle: 'bold' },
+    { token: 'type', foreground: '8B3A8B', fontStyle: 'bold' },
+    { token: 'type.identifier', foreground: '8B3A8B' },
+    { token: 'variable', foreground: '9A5B13' },
+    { token: 'identifier', foreground: '9A5B13' },
+    { token: 'number', foreground: 'B54708' },
+    { token: 'string', foreground: '087F73' },
+    { token: 'string.escape', foreground: 'C2410C' },
+    { token: 'comment', foreground: '55726A', fontStyle: 'italic' },
+    { token: 'annotation', foreground: 'A23E48' },
+    { token: 'operator', foreground: 'A23E48' },
+    { token: 'delimiter', foreground: '68747E' },
+    { token: 'delimiter.bracket', foreground: '6D28D9' }
   ],
   colors: {
     'editor.background': '#FFFFFF', 'editor.foreground': '#202731',
     'editorLineNumber.foreground': '#718096', 'editorLineNumber.activeForeground': '#2056B6',
     'editor.lineHighlightBackground': '#F5F8FD', 'editorCursor.foreground': '#2056B6',
-    'editor.selectionBackground': '#CDE1FF', 'editor.inactiveSelectionBackground': '#DFECFF'
+    'editor.selectionBackground': '#CDE1FF', 'editor.inactiveSelectionBackground': '#DFECFF',
+    'editorIndentGuide.background1': '#E8EDF0', 'editorIndentGuide.activeBackground1': '#B7C8CF',
+    'editorBracketMatch.background': '#EDE9FE', 'editorBracketMatch.border': '#8B5CF6'
   }
 })
 

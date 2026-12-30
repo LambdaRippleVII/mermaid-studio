@@ -2,7 +2,7 @@
   import {onDestroy} from 'svelte'
   import {models,displayTokens,type Preferences,type Provider,type Entry} from './providers.svelte'
   import {isDesktop,windowsIntegration} from './desktop'
-  import {listModels,testConnection} from './transport'
+  import {chat,listModels,testConnection} from './transport'
   import ModelEntry from './ModelEntry.svelte'
   type Action="defaults"|"add"|"remove"
   let dialog:HTMLDialogElement
@@ -15,6 +15,7 @@
   let chooser=$state(""), loading=$state(false), query=$state(""), loadError=$state("")
   let available=$state.raw<string[]>([]), chosen=$state.raw(new Set<string>()), health=$state.raw(new Map<string,{state:"unknown"|"ok"|"error";message?:string;latency?:number}>())
   let request:AbortController|undefined, sequence=0, session=0
+  let chatTesting=$state<string>('')
   let filtered=$derived(available.filter(id=>id.toLocaleLowerCase().includes(query.toLocaleLowerCase())))
   function newEntry(model=""):Entry{return {id:crypto.randomUUID(),model}}
   function expand(id:string){expanded=new Set([...expanded,id])}
@@ -40,6 +41,18 @@
   function isHttp(p:Provider){try{return new URL(p.baseURL).protocol==="http:"}catch{return false}}
   function mark(p:Provider,state:"unknown"|"ok"|"error",message="",latency?:number){const next=new Map(health);next.set(p.id,{state,message,latency});health=next}
   async function test(p:Provider){const ctrl=new AbortController();mark(p,"unknown","正在测试…");try{const result=await testConnection({baseURL:p.baseURL,apiKey:credential(p)},ctrl.signal);mark(p,"ok",`可用 · ${result.models.length} 个模型`,result.latencyMs)}catch(cause){if(!ctrl.signal.aborted)mark(p,"error",cause instanceof Error?cause.message:String(cause))}}
+  async function testChat(p:Provider){
+    const entry=p.entries.find(item=>item.model.trim())
+    if(!entry){mark(p,"error","请先填写至少一个模型调用 ID。",undefined);return}
+    const ctrl=new AbortController(), started=performance.now();chatTesting=p.id;mark(p,"unknown",`正在测试聊天 · ${entry.displayName||entry.model}…`)
+    try{
+      const response=await chat({baseURL:p.baseURL,apiKey:credential(p),model:entry.model,maxTokens:64},{messages:[{role:"user",content:"请只回复：连接正常"}]},ctrl.signal)
+      const content=response?.choices?.[0]?.message?.content
+      if(typeof content!=='string'||!content.trim())throw Error("模型返回了空聊天消息。")
+      mark(p,"ok",`聊天可用 · ${entry.displayName||entry.model}`,Math.round(performance.now()-started))
+    }catch(cause){if(!ctrl.signal.aborted)mark(p,"error",cause instanceof Error?cause.message:String(cause),Math.round(performance.now()-started))}
+    finally{if(chatTesting===p.id)chatTesting=''}
+  }
   async function fetchModels(p:Provider){
     cancelModels();chooser=p.id;expand(p.id);loading=true
     const ctrl=new AbortController(),token=++sequence,opened=session,address=p.baseURL
@@ -124,7 +137,7 @@
               <label>接口地址<input type="url" placeholder="例如：http://127.0.0.1:8000/v1 或 https://api.example.com/v1" value={p.baseURL} oninput={e=>address(p,e.currentTarget.value)}/></label>
               <label>API 密钥<input type="password" autocomplete="new-password" placeholder="可选" disabled={!p.baseURL.trim()} value={credential(p)} oninput={e=>setKey(p,e.currentTarget.value)}/></label>
               <p>密钥仅在本次运行有效。更换接口地址后请重新输入。</p>{#if isHttp(p)}<p class="security-warning" role="note">HTTP 为明文传输，请只用于本机、内网或可信网络；API 密钥和图表内容可能被网络旁路看到。</p>{/if}{#if health.get(p.id)?.message}<p class={["health-detail",{failed:health.get(p.id)?.state==="error"}]} role="status">{health.get(p.id)?.message}{#if health.get(p.id)?.latency} · {health.get(p.id)?.latency} ms{/if}</p>{/if}
-              <div class="row models"><strong>模型列表</strong><div class="inline"><button type="button" disabled={!p.baseURL.trim()} onclick={()=>test(p)}>测试连接</button><button type="button" disabled={!p.baseURL.trim()} onclick={()=>fetchModels(p)}>获取可用模型</button><button type="button" onclick={()=>addEntry(p)}>新增模型</button></div></div>
+              <div class="row models"><strong>模型列表</strong><div class="inline"><button type="button" disabled={!p.baseURL.trim()||chatTesting===p.id} onclick={()=>test(p)}>测试连接</button><button type="button" disabled={!p.baseURL.trim()||!p.entries.length||!!chatTesting} onclick={()=>testChat(p)}>{chatTesting===p.id?"测试聊天中…":"测试聊天"}</button><button type="button" disabled={!p.baseURL.trim()} onclick={()=>fetchModels(p)}>获取可用模型</button><button type="button" onclick={()=>addEntry(p)}>新增模型</button></div></div>
               {#if chooser===p.id}
                 <section class="model-picker" aria-label="可用模型选择">
                   <div class="row"><strong>选择要添加的模型</strong><button type="button" onclick={cancelModels}>取消获取</button></div>
