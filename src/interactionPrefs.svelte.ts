@@ -6,16 +6,18 @@ export type InteractionPrefs = {
   motion: keyof typeof motionModes
   relationHighlight: boolean
   relationMode: keyof typeof relationModes
+  flowAnimation: boolean
 }
 
 const key = "mermaid-studio.interaction.v1"
-export function defaults(): InteractionPrefs { return { zoom: "off", motion: "normal", relationHighlight: true, relationMode: "direct" } }
+export function defaults(): InteractionPrefs { return { zoom: "off", motion: "normal", relationHighlight: true, relationMode: "direct", flowAnimation: true } }
 function clean(input: Partial<InteractionPrefs> | null | undefined): InteractionPrefs {
   const result = defaults()
   if (input?.zoom && Object.hasOwn(zoomModes, input.zoom)) result.zoom = input.zoom as InteractionPrefs["zoom"]
   if (input?.motion && Object.hasOwn(motionModes, input.motion)) result.motion = input.motion as InteractionPrefs["motion"]
   if (typeof input?.relationHighlight === "boolean") result.relationHighlight = input.relationHighlight
   if (input?.relationMode && Object.hasOwn(relationModes, input.relationMode)) result.relationMode = input.relationMode as InteractionPrefs["relationMode"]
+  if (typeof input?.flowAnimation === "boolean") result.flowAnimation = input.flowAnimation
   return result
 }
 function restore() {

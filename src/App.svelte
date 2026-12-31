@@ -15,7 +15,6 @@
 
   import { renderDiagram } from './diagram'
   import { saveExport } from './transport'
-  import { examples } from './examples'
   import ModelSettings from './ModelSettings.svelte'
   import Canvas from './Canvas.svelte'
   import ExportMenu from './ExportMenu.svelte'
@@ -24,11 +23,10 @@
   let loadId=0, projectVersion=$state(0)
   type Doc = { external?:boolean;singleId?:string; name: string; text: string; dirty: boolean; file?: File; previous?:string;versions?:string[]; unread?:boolean; original?:string }
   type Span = { start:number; end:number; label:string }
-  const demo = 'flowchart TD\n    A[提交订单] --> B{库存充足？}\n    B -->|是| C[锁定库存]\n    B -->|否| D[通知补货]\n    C --> E[创建支付单]\n    E --> F[确认付款]'
-  const initial = $state<Doc>({name:"订单流程.mmd",text:demo,dirty:false})
+  const initial = $state<Doc>({name:"未命名.mmd",text:"",dirty:false})
   let docs = $state<Doc[]>([initial])
   let current = $state<Doc>(initial)
-  let folder=$state(''), filter=$state(''), source=$state(demo), svg=$state(''), error=$state(''), notice=$state('')
+  let folder=$state(''), filter=$state(''), source=$state(''), svg=$state(''), error=$state(''), notice=$state('')
 
   let picker:HTMLInputElement, single:HTMLInputElement, historyDialog:HTMLDialogElement
   let editor=$state<ReturnType<typeof CodeEditor>>(), canvas=$state<ReturnType<typeof Canvas>>(), settings:ReturnType<typeof ModelSettings>
@@ -154,7 +152,7 @@
     const items=files.map(file=>({name:file.webkitRelativePath.split('/').slice(1).join('/')||file.name,text:'',file,dirty:false}))
     void openDoc(items[0],{name,items})
   }
-  function createDoc(text="flowchart TD\n    A[开始] --> B[结束]",name="图表"){
+  function createDoc(text="",name="未命名"){
     let n=1; while(docs.some(d=>d.name===`${name}${n}.mmd`)) n++
     const d={name:`${name}${n}.mmd`,text,dirty:true}
     docs=[...docs,d]; filter=''; void openDoc(docs[docs.length-1])
@@ -210,7 +208,7 @@
   }
   async function save(){
     if(saving||opening||current.unread)return
-    if(!isDesktop||(!folder&&!current.singleId)){try{if(await saveExport(current.name,new TextEncoder().encode(source)))notice="已导出源码副本。"}catch(e){notice=String(e)}return}
+    if(!isDesktop||(!folder&&!current.singleId)){try{if(await saveExport(current.name,new TextEncoder().encode(source))){current.original=source;current.text=source;current.dirty=false;docs=[...docs];notice="已保存源码文件。"}}catch(e){notice=String(e)}return}
     saving=true; const d=current; const text=source
     try{const diskText=d.original?.includes('\r\n')?text.replaceAll('\n','\r\n'):text
       if(d.singleId)await saveSingle(d.singleId,diskText,d.original!)
@@ -244,7 +242,6 @@
   <button disabled={opening} onclick={()=>createDoc()} aria-label="新建图表" title="新建图表"><FilePlus2 size={17}/></button>
   <button disabled={opening||saving} onclick={()=>openSingle()} title="打开文件 (Ctrl+O)" aria-label="打开文件"><FileText size={17}/><span>打开文件</span></button>
   <button title="全局搜索 (Ctrl+Shift+F)" aria-label="全局搜索" onclick={()=>finder.open()}><Search size={17}/></button>
-  <select aria-label="示例" onchange={e=>{const k=e.currentTarget.value as keyof typeof examples;if(k)createDoc(examples[k].join("\n"),k);e.currentTarget.value=""}}><option value="">示例</option>{#each Object.keys(examples) as k}<option>{k}</option>{/each}</select>
   <button disabled={opening||saving||current.unread} onclick={save} aria-label="保存" title="保存 (Ctrl+S)"><Save size={17}/></button>
   <ExportMenu {svg} {source} filename={current.name}/>
   <button aria-label="历史记录" title="当前文件会话历史" onclick={()=>historyDialog.showModal()}><History size={17}/></button>

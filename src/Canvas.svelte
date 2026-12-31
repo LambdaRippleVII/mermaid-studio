@@ -125,6 +125,7 @@
       const related=near.has(item.from)&&near.has(item.to)
       item.edge.setAttribute("data-focus",interactionPrefs.current.relationHighlight?(related?"link":"far"):"link")
     }
+    canvas.querySelector('.drawing')?.classList.toggle('flow-motion', interactionPrefs.current.flowAnimation && interactionPrefs.current.motion!=='off')
     for(const n of nodes)n.setAttribute("data-focus",interactionPrefs.current.relationHighlight?(near.has(key(n))?"near":"far"):"near")
     locate(el,!repeated);return true
   }
@@ -243,13 +244,13 @@
   <div class={["canvas", {hand:space || hand,panning:gesture?.pan}]} bind:this={canvas}
     role="group" tabindex="-1" aria-label="流程图节点框选" onpointerleave={()=>pointed=null} onpointerover={track} onpointerdown={start} onpointermove={move}
     onpointerup={finish} onpointercancel={cancel} onlostpointercapture={e => {if(gesture?.id===e.pointerId) cancel()}}>
-    {#if error}<div class="render-error"><strong>图表无法渲染</strong><pre>{error}</pre>{#if /(?:line|行)\s*\D*\s*(\d+)/i.test(error)}<button onclick={()=>onerrorjump?.(Number(error.match(/(?:line|行)\s*\D*\s*(\d+)/i)?.[1]))}>跳到错误行</button>{/if}</div>{:else}
+    {#if error}<div class="render-error"><strong>图表无法渲染</strong><pre>{error}</pre>{#if /(?:line|行)\s*\D*\s*(\d+)/i.test(error)}<button onclick={()=>onerrorjump?.(Number(error.match(/(?:line|行)\s*\D*\s*(\d+)/i)?.[1]))}>跳到错误行</button>{/if}</div>{:else if !source.trim()}<div class="empty-canvas"><strong>还没有打开图表</strong><span>点击顶部“新建图表”创建空白 Mermaid 文件，或打开已有文件。</span></div>{:else}
       <div class="drawing" style:width={`${width}px`} style:height={`${height}px`} style:transform={`translate(${x}px,${y}px) scale(${scale})`}>{@html svg}</div>
     {/if}
     {#if showMap}<canvas class="minimap" bind:this={mapCanvas} aria-label="交互式图表缩略图" onpointerdown={e=>{e.stopPropagation();mapCanvas.setPointerCapture(e.pointerId);moveMap(e)}} onpointermove={e=>{if(mapCanvas.hasPointerCapture(e.pointerId))moveMap(e)}}></canvas>{/if}
     {#if rect}<div class="marquee" style:left={`${rect.left-canvas.getBoundingClientRect().left}px`} style:top={`${rect.top-canvas.getBoundingClientRect().top}px`} style:width={`${rect.width}px`} style:height={`${rect.height}px`}></div>{/if}
   </div>
-  <div class="status" aria-live="polite">{notice || (error ? "请检查语法" : !svg ? "正在渲染…" : "滚轮缩放，空格或中键拖动画布")}</div>
+  <div class="status" aria-live="polite">{notice || (error ? "请检查语法" : !source.trim() ? "等待新建或打开图表" : !svg ? "正在渲染…" : "滚轮缩放，空格或中键拖动画布")}</div>
 </section>
 
 <style>
@@ -279,8 +280,11 @@
   .drawing :global([data-focus="far"]){opacity:.16!important}
   .drawing :global([data-focus="near"]){opacity:1!important;filter:drop-shadow(0 1px 2px #087a7270)}
   .drawing :global([data-focus="link"]){opacity:1!important;stroke:#087a72!important;stroke-width:2.4px!important}
+  :global(.drawing.flow-motion [data-focus="link"] path),:global(.drawing.flow-motion [data-focus="link"] polyline),:global(.drawing.flow-motion [data-focus="link"] line){stroke-dasharray:8 7!important;animation:edge-flow 1.1s linear infinite}
+  @keyframes edge-flow{to{stroke-dashoffset:-30}}
   .marquee{position:absolute;pointer-events:none;background:#087a721a;border:1px solid var(--accent);box-sizing:border-box}
   .render-error{display:grid;gap:8px;align-content:start;padding:16px;max-height:100%;overflow:auto;background:#fff3f3;color:#902432}.render-error strong{font-size:14px}.render-error pre{padding:0;background:transparent}.render-error button{justify-self:start;border:1px solid #d99aa0;border-radius:6px;padding:6px 10px;background:#fff;color:#902432;cursor:pointer}.render-error button:hover{background:#ffe5e7}
+  .empty-canvas{display:grid;place-items:center;align-content:center;gap:8px;height:100%;padding:24px;text-align:center;color:#64757b}.empty-canvas strong{font-size:16px;color:#33474d}.empty-canvas span{max-width:360px;font-size:13px;line-height:1.7}
   .status{padding:6px 12px;min-height:32px;font-size:12px;line-height:20px;border-top:1px solid var(--rule);color:var(--muted);background:white;overflow-wrap:anywhere}
   @container (max-width:385px){strong{display:none}.bar button{padding:0 4px}.bar{padding-inline:4px}}
   @container (max-width:320px){.bar{flex-wrap:wrap;justify-content:center}.gap{display:none}.bar .ratio{min-width:44px}}

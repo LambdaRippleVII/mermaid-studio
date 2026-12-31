@@ -31,6 +31,7 @@
     <label>点击聚焦动画<select bind:value={interaction.motion}>{#each Object.entries(motionModes) as [value,label]}<option {value}>{label}</option>{/each}</select></label>
     <label>关系高亮范围<select bind:value={interaction.relationMode}>{#each Object.entries(relationModes) as [value,label]}<option {value}>{label}</option>{/each}</select></label>
     <label class="check"><input type="checkbox" bind:checked={interaction.relationHighlight}/>高亮相关节点和连线</label>
+    <label class="check"><input type="checkbox" bind:checked={interaction.flowAnimation}/>播放关系流向动画</label>
     <p>关闭自动缩放后，点击图表只会把目标居中。拖动画布时不会播放聚焦动画。</p>
     <strong>模块配色</strong>
     {#if groups.length}<p>同 ID 的模块共用覆盖色。判定节点保留强调色。</p>{/if}
