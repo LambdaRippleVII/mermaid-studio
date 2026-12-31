@@ -278,7 +278,7 @@
 <footer>{source.split("\n").length} 行 · UTF-8</footer></section>
 
 {#if code}<Splitter pane="code"/>{/if}
-<Canvas {hoverOffset} onhover={ranges=>hoverRanges=ranges} bind:this={canvas} {source} {svg} {error} {notice} onselect={selectShapes} onerrorjump={jumpRenderError}/>
+<Canvas {hoverOffset} onhover={ranges=>hoverRanges=ranges} bind:this={canvas} {source} getSource={()=>editor?.getValue()??source} {svg} {error} {notice} onselect={selectShapes} onerrorjump={jumpRenderError}/>
 {#if ai}<Splitter pane="ai"/>{/if}
 <div class="assistant-host" hidden={!ai}>{#key current}<Assistant {svg} {source} {spans} {unresolved} disabled={!!current.unread} clear={reset} configure={()=>settings.open()} {apply}/>{/key}</div>
 </main>

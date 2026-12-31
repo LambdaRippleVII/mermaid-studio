@@ -6,6 +6,7 @@
   import {RefreshCw,Download,CircleAlert,X} from '@lucide/svelte'
   let {hasUnsaved=false}:{hasUnsaved?:boolean}=$props()
   const preference="mermaid-studio.update.auto.v1"
+  const releaseBase="https://github.com/LambdaRippleVII/mermaid-studio/releases/tag/v"
   function enabled(){try{return localStorage.getItem(preference)!=="false"}catch{return true}}
   let automatic=$state(enabled()), currentVersion=$state("读取中…"), status=$state("待检查"), message=$state(""), progress=$state(0)
   let phase=$state<"idle"|"checking"|"downloading"|"ready"|"installing">("idle"), update=$state.raw<Update|null>(null)
@@ -37,8 +38,8 @@
       const found=await check({timeout:15000})
       if(destroyed||token!==serial||view!==popup){await release(found);return}
       if(!found){status="已是最新版本";message=`当前版本 ${currentVersion} 已是最新。`;return}
-      update=found;status="发现新版本";message=found.body||"查看更新说明后下载，下载完成后再选择安装。"
-      if(silent&&!dialog.open&&!document.querySelector("dialog[open]"))dialog.showModal()
+      update=found;status="发现新版本";message="有新版本可用。查看更新内容后，可以下载安装包。"
+      if(silent&&!dialog.open){try{dialog.showModal()}catch{/* Another modal is active. */}}
     }catch(error){if(!destroyed&&token===serial&&view===popup){status="检查失败";message=String(error instanceof Error?error.message:error)}}
     finally{if(!destroyed&&token===serial)phase="idle"}
   }
@@ -76,6 +77,8 @@
   <div class="content">
     <span class={["badge",{quiet:!update}]} role="status">{update?`${status} · ${update.version}`:status}</span>
     <p>{message}</p>
+    {#if update?.body}<section class="release-notes" aria-label="更新内容"><strong>更新内容</strong><pre>{update.body}</pre></section>{/if}
+    {#if update}<a class="release-link" href={`${releaseBase}${encodeURIComponent(update.version)}`} target="_blank" rel="noreferrer">在 GitHub 查看完整 Release</a>{/if}
     {#if phase==="downloading"}<progress max="100" value={progress} aria-label="更新下载进度"></progress><small>{progress?`已下载 ${progress}%`:"正在接收安装包…"}</small>{/if}
     {#if hasUnsaved}<div class="notice"><CircleAlert size={16}/><span>有未保存的图表。可先下载安装包，保存后再安装。</span></div>{/if}
     <label class="automatic"><input type="checkbox" checked={automatic} onchange={e=>preferenceChanged(e.currentTarget.checked)}/>启动时自动检查更新</label>
@@ -85,6 +88,6 @@
 </dialog>
 <style>
   .update-dialog{width:min(460px,92vw);padding:0;border:1px solid #d8e0e5;border-radius:14px;background:#fff;color:#24343b;box-shadow:0 24px 80px #132b3a3d}.update-dialog::backdrop{background:#132b3a72;backdrop-filter:blur(3px)}
-  .heading{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #e6ebee}.heading .mark{width:38px;height:38px;display:grid;place-items:center;color:#066961;background:#e2f4ef;border-radius:10px}.heading strong{display:block;font-size:16px}.heading small{display:block;margin-top:3px;color:#6a7b80}.heading button{margin-left:auto;display:grid;place-items:center;border:0;background:none;color:#63777e;padding:6px;cursor:pointer}.content{padding:20px;min-height:105px}.badge{display:inline-block;border-radius:999px;padding:4px 10px;color:#075e58;background:#e4f5f0;font-size:12px;font-weight:600}.badge.quiet{color:#50636a;background:#f0f3f4}.content p{margin:12px 0;color:#43565c;line-height:1.7}.notice{display:flex;gap:8px;align-items:start;padding:10px;color:#765c27;background:#fff8e7;border-radius:8px;font-size:12px}.notice :global(svg){flex:none}footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 20px;border-top:1px solid #e6ebee}footer button{display:flex;align-items:center;gap:7px;border-radius:7px;padding:8px 13px;font:inherit;font-size:13px;cursor:pointer}footer .secondary{border:1px solid #d4dfe2;background:white;color:#42555c}footer .primary{border:1px solid #087a72;background:#087a72;color:white}footer button:disabled{opacity:.55;cursor:default}
+  .heading{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #e6ebee}.heading .mark{width:38px;height:38px;display:grid;place-items:center;color:#066961;background:#e2f4ef;border-radius:10px}.heading strong{display:block;font-size:16px}.heading small{display:block;margin-top:3px;color:#6a7b80}.heading button{margin-left:auto;display:grid;place-items:center;border:0;background:none;color:#63777e;padding:6px;cursor:pointer}.content{padding:20px;min-height:105px}.badge{display:inline-block;border-radius:999px;padding:4px 10px;color:#075e58;background:#e4f5f0;font-size:12px;font-weight:600}.badge.quiet{color:#50636a;background:#f0f3f4}.content p{margin:12px 0;color:#43565c;line-height:1.7}.release-notes{margin:14px 0;padding:12px;background:#f5f8f8;border:1px solid #dce6e6;border-radius:8px}.release-notes strong{font-size:13px}.release-notes pre{margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 inherit;color:#43565c}.release-link{display:inline-block;margin:0 0 14px;color:#087a72;text-decoration:underline;font-size:13px}.notice{display:flex;gap:8px;align-items:start;padding:10px;color:#765c27;background:#fff8e7;border-radius:8px;font-size:12px}.notice :global(svg){flex:none}footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 20px;border-top:1px solid #e6ebee}footer button{display:flex;align-items:center;gap:7px;border-radius:7px;padding:8px 13px;font:inherit;font-size:13px;cursor:pointer}footer .secondary{border:1px solid #d4dfe2;background:white;color:#42555c}footer .primary{border:1px solid #087a72;background:#087a72;color:white}footer button:disabled{opacity:.55;cursor:default}
   .automatic{display:flex;align-items:center;gap:8px;margin-top:20px;font-size:13px;color:#43565c}.automatic input{accent-color:#087a72}.assurance{display:block;color:#6a7b80;margin-top:10px;line-height:1.6}progress{display:block;width:100%;height:7px;margin-bottom:8px;accent-color:#087a72}
 </style>

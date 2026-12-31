@@ -26,6 +26,7 @@
   let warning = $state('')
 
   export function focus() { editor?.focus() }
+  export function getValue() { return editor?.getValue() ?? value }
   export function reveal(line: number, column: number, length = 0) {
     const instance = editor, model = instance?.getModel()
     if (!instance || !model) return

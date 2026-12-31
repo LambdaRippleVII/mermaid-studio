@@ -49,6 +49,10 @@ test('面板开关、滚轮、拖动与源码选区',async({page})=>{
  await page.locator('.monaco-editor .view-lines').click();await page.keyboard.press('Control+Home');await page.keyboard.press('Shift+End');await expect(page.locator('.scope pre')).toHaveText('flowchart TD')
  await page.getByLabel('清除选区').click();await expect(page.locator('.scope summary')).toHaveText('当前文件全文')
 })
+test('未保存源码也能从图表跳转并选中对应位置',async({page})=>{
+ await page.goto('/');const editor=page.locator('.monaco-editor .view-lines').first();await editor.click();await page.keyboard.press('Control+a');await page.keyboard.insertText('flowchart TD\n    A[已改变] --> B[完成]');await expect(page.locator('.drawing svg')).toContainText('已改变')
+ const node=page.locator('.drawing [data-ast="n:A"]').first();await node.click();await expect(page.locator('.scope summary')).toContainText('处选区');await expect(page.locator('.scope pre')).toContainText('已改变')
+})
 test('四种导出与本地分享',async({page})=>{
  await page.goto('/');await expect(page.locator('.drawing svg')).toBeVisible();await page.locator('.export-toggle').click()
  for(const [name,ext] of [['PNG','png'],['SVG','svg'],['源码','mmd'],['Markdown','md']]){const [file]=await Promise.all([page.waitForEvent('download',{timeout:5000}),page.getByText('导出'+(name==='源码'?'':' ')+name,{exact:true}).click()]);expect(file.suggestedFilename()).toContain('.'+ext);expect(await file.failure()).toBeNull()}

@@ -3,16 +3,18 @@
   import { selectDiagram } from './diagram'
 
   import {hoverIndex} from './hover'
+  import {interactionPrefs} from './interactionPrefs.svelte'
   type Span = { start: number; end: number; label: string }
-  type Props = { svg: string; source: string; error: string; notice: string; hoverOffset?:number|null; onhover?:(ranges:{start:number;end:number}[])=>void; onselect: (spans: Span[]) => void; onerrorjump?: (line:number) => void }
+  type Props = { svg: string; source: string; error: string; notice: string; getSource?:()=>string; hoverOffset?:number|null; onhover?:(ranges:{start:number;end:number}[])=>void; onselect: (spans: Span[]) => void; onerrorjump?: (line:number) => void }
   type Gesture = { id: number; pan: boolean; target: Element|null; startX: number; startY: number; x: number; y: number; baseX: number; baseY: number }
-  let { svg, source, error, notice, onselect, onerrorjump, hoverOffset=null, onhover }: Props = $props()
+  let { svg, source, error, notice, getSource, onselect, onerrorjump, hoverOffset=null, onhover }: Props = $props()
   let panel: HTMLElement, canvas=$state<HTMLDivElement>(null!)
   let hand = $state(false), space = $state(false), full = $state(false), overlay = $state(false), showMap = $state(false)
   let mapCanvas=$state<HTMLCanvasElement>(null!)
   let focused = $state('')
   let gesture = $state<Gesture | null>(null)
   let scale = $state(1), x = $state(0), y = $state(0)
+  let motionToken = 0
   let width = $state(1), height = $state(1), autoFit = true
   let generation = 0, chain = Promise.resolve()
   const rect = $derived(gesture && !gesture.pan ? {
@@ -40,6 +42,7 @@
   }
 
   function center(fit: boolean) {
+    motionToken++
     autoFit = fit
     const w = canvas.clientWidth, h = canvas.clientHeight
     scale = fit ? Math.max(0.001, Math.min(4, (w-48)/width, (h-48)/height)) : 1
@@ -47,6 +50,7 @@
   }
   function zoom(factor: number, px = canvas.clientWidth/2, py = canvas.clientHeight/2) {
     if (!svg || gesture) return
+    motionToken++
     autoFit = false
     const next = Math.max(Math.min(0.05, scale), Math.min(12, scale*factor))
     x = px-(px-x)*next/scale; y = py-(py-y)*next/scale; scale = next
@@ -66,28 +70,63 @@
   }
   export function clearSelection() { generation++; cancel(); unmark(); clearFocus() }
   function clearFocus(){ focused=""; canvas?.querySelectorAll("[data-focus]").forEach(el=>el.removeAttribute("data-focus")) }
-  function locate(el:Element){
+  function animateView(nextX:number,nextY:number,nextScale:number){
+    const token=++motionToken, startX=x,startY=y,startScale=scale
+    const duration=interactionPrefs.current.motion==='off'?0:interactionPrefs.current.motion==='fast'?140:interactionPrefs.current.motion==='slow'?360:220
+    if(!duration){x=nextX;y=nextY;scale=nextScale;return}
+    const started=performance.now()
+    const step=(now:number)=>{
+      if(token!==motionToken)return
+      const t=Math.min(1,(now-started)/duration), eased=1-Math.pow(1-t,3)
+      x=startX+(nextX-startX)*eased;y=startY+(nextY-startY)*eased;scale=startScale+(nextScale-startScale)*eased
+      if(t<1)requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  }
+  function locate(el:Element,allowZoom=true){
     const r=el.getBoundingClientRect(), c=canvas.getBoundingClientRect()
     if(!r.width&&!r.height)return
     const cx=(r.left+r.width/2-c.left-x)/scale, cy=(r.top+r.height/2-c.top-y)/scale
     autoFit=false
-    x=c.width/2-cx*scale; y=c.height/2-cy*scale
+    let nextScale=scale
+    if(allowZoom){
+      if(interactionPrefs.current.zoom==='gentle')nextScale=Math.min(2.4,scale*1.15)
+      if(interactionPrefs.current.zoom==='fit')nextScale=Math.max(.001,Math.min(2.4,(c.width-80)/Math.max(24,r.width/scale),(c.height-80)/Math.max(24,r.height/scale)))
+    }
+    animateView(c.width/2-cx*nextScale,c.height/2-cy*nextScale,nextScale)
   }
   export function focusNode(id:string){
     const nodes=Array.from(canvas.querySelectorAll(".node[data-ast]"))
     const key=(n:Element)=>n.getAttribute("data-ast")!.slice(2)
     const el=nodes.find(n=>key(n)===id)
     if(!el)return false
+    const repeated=focused===id
     clearFocus();focused=id
-    const near=new Set([id])
-    for(const edge of canvas.querySelectorAll(".edge[data-ast]")){
-      const ends=edge.getAttribute("data-ast")!.slice(2).replace(/@\d+$/,"").split(">")
-      const related=ends.includes(id)
-      if(related)ends.forEach(n=>near.add(n))
-      edge.setAttribute("data-focus",related?"link":"far")
+    const edges=Array.from(canvas.querySelectorAll(".edge[data-ast]")).map(edge=>{
+      const ends=edge.getAttribute("data-ast")!.slice(2).replace(/@\d+$/,'').split(">")
+      return {edge,from:ends[0],to:ends[1]}
+    }).filter(item=>item.from&&item.to)
+    const outgoing=new Map<string,Set<string>>(), incoming=new Map<string,Set<string>>()
+    for(const item of edges){
+      outgoing.set(item.from,(outgoing.get(item.from)??new Set()).add(item.to))
+      incoming.set(item.to,(incoming.get(item.to)??new Set()).add(item.from))
     }
-    for(const n of nodes)n.setAttribute("data-focus",near.has(key(n))?"near":"far")
-    locate(el);return true
+    const walk=(graph:Map<string,Set<string>>)=>{
+      const found=new Set<string>([id]), queue=[id]
+      while(queue.length){
+        const current=queue.shift()!
+        for(const next of graph.get(current)??[]){if(!found.has(next)){found.add(next);queue.push(next)}}
+      }
+      return found
+    }
+    const upstream=walk(incoming), downstream=walk(outgoing), mode=interactionPrefs.current.relationMode
+    const near=mode==='upstream'?upstream:mode==='downstream'?downstream:mode==='all'?new Set([...upstream,...downstream]):new Set([id,...(outgoing.get(id)??[]),...(incoming.get(id)??[])])
+    for(const item of edges){
+      const related=near.has(item.from)&&near.has(item.to)
+      item.edge.setAttribute("data-focus",interactionPrefs.current.relationHighlight?(related?"link":"far"):"link")
+    }
+    for(const n of nodes)n.setAttribute("data-focus",interactionPrefs.current.relationHighlight?(near.has(key(n))?"near":"far"):"near")
+    locate(el,!repeated);return true
   }
   function focusModule(el:Element){
     clearFocus();focused="module"
@@ -98,7 +137,7 @@
     }
     locate(el)
   }
-  function moveMap(e:PointerEvent){const r=mapCanvas.getBoundingClientRect(), nx=(e.clientX-r.left)/r.width, ny=(e.clientY-r.top)/r.height; autoFit=false; x=canvas.clientWidth/2-nx*width*scale; y=canvas.clientHeight/2-ny*height*scale}
+  function moveMap(e:PointerEvent){motionToken++;const r=mapCanvas.getBoundingClientRect(), nx=(e.clientX-r.left)/r.width, ny=(e.clientY-r.top)/r.height; autoFit=false; x=canvas.clientWidth/2-nx*width*scale; y=canvas.clientHeight/2-ny*height*scale}
   function drawMap(){if(!showMap||!mapCanvas)return;const ctx=mapCanvas.getContext("2d"),root=canvas.querySelector("svg");if(!ctx||!root)return;const d=devicePixelRatio||1,w=mapCanvas.clientWidth,h=mapCanvas.clientHeight;mapCanvas.width=w*d;mapCanvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);const sx=w/width,sy=h/height;for(const n of root.querySelectorAll<SVGGraphicsElement>(".node[data-ast]")){const b=n.getBBox(),m=/translate\(([-\d.]+)[, ]+([-\d.]+)/.exec(n.getAttribute("transform")||"");if(m){ctx.fillStyle=n.getAttribute("data-focus")==="far"?"#dce3e3":"#087a72";ctx.fillRect(+m[1]*sx-b.width*sx/2,+m[2]*sy-b.height*sy/2,Math.max(2,b.width*sx),Math.max(2,b.height*sy))}}ctx.strokeStyle="#25434a";ctx.strokeRect(-x/scale/width*w,-y/scale/height*h,canvas.clientWidth/scale/width*w,canvas.clientHeight/scale/height*h)}
   $effect(()=>{showMap;svg;x;y;scale;focused;void tick().then(drawMap)})
   function start(e: PointerEvent) {
@@ -127,7 +166,7 @@
     }
     clearFocus()
     const root = canvas.querySelector<SVGSVGElement>('.drawing svg')
-    const token = ++generation, text = source
+    const token = ++generation, text = getSource?.() ?? source
     // The language service mutates SVG classes after preload. Serialize it so an
     // old selection cannot remove marks belonging to a later pointer gesture.
     chain = chain.then(async () => {
@@ -135,7 +174,7 @@
       let spans: Span[] = []
       try { if (root) spans = await selectDiagram(root, text, box) }
       catch { unmark() }
-      if (token !== generation || text !== source || (root && !root.isConnected)) { unmark(); return }
+      if (token !== generation || text !== (getSource?.() ?? source) || (root && !root.isConnected)) { unmark(); return }
       onselect(spans)
       const node=target?.closest(".node[data-ast]")
       if(node&&box.width<=4&&box.height<=4)focusNode(node.getAttribute("data-ast")!.slice(2))
@@ -239,6 +278,7 @@
   .minimap{position:absolute;z-index:3;right:14px;bottom:14px;width:min(210px,38%);height:130px;background:#fffdf9;border:1px solid #cbd5d2;border-radius:8px;box-shadow:0 3px 12px #263c3b20;cursor:crosshair;touch-action:none}
   .drawing :global([data-focus="far"]){opacity:.16!important}
   .drawing :global([data-focus="near"]){opacity:1!important;filter:drop-shadow(0 1px 2px #087a7270)}
+  .drawing :global([data-focus="link"]){opacity:1!important;stroke:#087a72!important;stroke-width:2.4px!important}
   .marquee{position:absolute;pointer-events:none;background:#087a721a;border:1px solid var(--accent);box-sizing:border-box}
   .render-error{display:grid;gap:8px;align-content:start;padding:16px;max-height:100%;overflow:auto;background:#fff3f3;color:#902432}.render-error strong{font-size:14px}.render-error pre{padding:0;background:transparent}.render-error button{justify-self:start;border:1px solid #d99aa0;border-radius:6px;padding:6px 10px;background:#fff;color:#902432;cursor:pointer}.render-error button:hover{background:#ffe5e7}
   .status{padding:6px 12px;min-height:32px;font-size:12px;line-height:20px;border-top:1px solid var(--rule);color:var(--muted);background:white;overflow-wrap:anywhere}

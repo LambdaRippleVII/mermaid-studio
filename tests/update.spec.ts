@@ -92,3 +92,11 @@ test('关闭弹窗后迟到的检查结果不弹窗也不泄漏资源',async({pa
   await expect.poll(()=>page.evaluate(()=>(window as any).__updateMock.closed)).toContain(77)
   await expect(page.getByLabel('软件更新')).not.toBeVisible()
 })
+
+test('自动发现更新时弹窗展示说明并提供 GitHub Release 入口',async({page})=>{
+  await desktop(page,'available',true)
+  const dialog=page.getByLabel('软件更新')
+  await expect(dialog).toBeVisible({timeout:9000})
+  await expect(dialog).toContainText('更新图表导航')
+  await expect(dialog.locator('.release-link')).toHaveAttribute('href','https://github.com/LambdaRippleVII/mermaid-studio/releases/tag/v0.3.0')
+})
