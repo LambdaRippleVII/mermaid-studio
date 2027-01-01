@@ -53,6 +53,15 @@ test('未保存源码也能从图表跳转并选中对应位置',async({page})=>
  await page.goto('/');const editor=page.locator('.monaco-editor .view-lines').first();await editor.click();await page.keyboard.press('Control+a');await page.keyboard.insertText('flowchart TD\n    A[已改变] --> B[完成]');await expect(page.locator('.drawing svg')).toContainText('已改变')
  const node=page.locator('.drawing [data-ast="n:A"]').first();await node.click();await expect(page.locator('.scope summary')).toContainText('处选区');await expect(page.locator('.scope pre')).toContainText('已改变')
 })
+test('复杂子图点击可追踪源码并显示关系流光',async({page})=>{
+ await page.goto('/');const editor=page.locator('.monaco-editor .view-lines').first();await editor.click();await page.keyboard.press('Control+a');await page.keyboard.insertText('flowchart TB\n  subgraph INPUT[输入处理层]\n    C1[原始报文接收] --> C2[协议解析]\n    C2 --> C3[指令分类]\n  end\n  C3 --> A1[仲裁检测]');await expect(page.locator('.drawing svg')).toContainText('原始报文接收')
+ await page.locator('.drawing [data-ast="n:C1"]').click();await expect(page.locator('.scope pre')).toContainText('C1[原始报文接收]');await expect(page.locator('.drawing.flow-motion')).toBeVisible();await expect(page.locator('[data-focus="link"]')).toHaveCount(1)
+ await page.locator('.drawing .cluster[data-module] text').first().click();await expect(page.locator('.scope pre')).toContainText('subgraph INPUT');await expect(page.locator('.drawing.flow-motion')).toBeVisible();await expect(page.locator('.drawing.flow-motion .edge')).not.toHaveCount(0)
+})
+test('渲染尚未刷新时点击旧图形也按当前源码跳转',async({page})=>{
+ await page.goto('/');const editor=page.locator('.monaco-editor .view-lines').first();await editor.click();await page.keyboard.press('Control+a');await page.keyboard.insertText('flowchart TD\n  A[旧节点] --> B[结束]');await expect(page.locator('.drawing [data-ast="n:A"]').first()).toBeVisible()
+ await editor.click();await page.keyboard.press('Control+a');await page.keyboard.insertText('flowchart TD\n  A[新节点] --> B[结束]');await page.locator('.drawing [data-ast="n:A"]').first().click();await expect(page.locator('.scope pre')).toContainText('A[新节点]')
+})
 test('四种导出与本地分享',async({page})=>{
  await page.goto('/');await expect(page.locator('.drawing svg')).toBeVisible();await page.locator('.export-toggle').click()
  for(const [name,ext] of [['PNG','png'],['SVG','svg'],['源码','mmd'],['Markdown','md']]){const [file]=await Promise.all([page.waitForEvent('download',{timeout:5000}),page.getByText('导出'+(name==='源码'?'':' ')+name,{exact:true}).click()]);expect(file.suggestedFilename()).toContain('.'+ext);expect(await file.failure()).toBeNull()}

@@ -4,12 +4,12 @@
   import {diffLines} from 'diff'
   import {models} from './providers.svelte'
   import ModelPicker from './ModelPicker.svelte'
-  import {runAgent} from './agent'
+  import {runAgent, type AgentEvent} from './agent'
   import {renderDiagram} from './diagram'
   type Span={start:number;end:number;label:string}
-  type Turn={role:'user'|'assistant';content:string;tools?:string[]}
+  type Turn={role:'user'|'assistant';content:string;tools?:string[];steps?:AgentEvent[]}
   let {svg,source,spans,unresolved,clear,configure,apply,disabled}: {svg:string;source:string;spans:Span[];unresolved:boolean;clear:()=>void;configure:()=>void;apply:(text:string)=>void;disabled:boolean}=$props()
-  let turns=$state<Turn[]>([]), question=$state(''), failure=$state(''), tools=$state<string[]>([])
+  let turns=$state<Turn[]>([]), question=$state(''), failure=$state(''), tools=$state<string[]>([]), liveSteps=$state<AgentEvent[]>([])
   let request=$state.raw<AbortController>(), log:HTMLDivElement
   let proposal=$state.raw<{original:string;next:string;svg:string}>()
   const errorHint=$derived.by(()=>{
@@ -49,12 +49,12 @@
   async function send(){
     if(parsing||request||disabled||!question.trim()||proposal)return
     const config=models.active; if(!config){configure();return}
-    const ctrl=new AbortController();request=ctrl;failure="";tools=[]
+    const ctrl=new AbortController();request=ctrl;failure="";tools=[];liveSteps=[]
     const original=source, text=question.trim(), ranges=unresolved?[]:$state.snapshot(spans)
     const history=turns.map(({role,content})=>({role,content})).slice(-16)
     turns.push({role:"user",content:text});question="";void scroll()
     try{
-      const result=await runAgent({config,svg,attachments,source:original,question:text,ranges,history,signal:ctrl.signal,onTool(label){if(!ctrl.signal.aborted){tools.push(label);void scroll()}}})
+      const result=await runAgent({config,svg,attachments,source:original,question:text,ranges,history,signal:ctrl.signal,onTool(label){if(!ctrl.signal.aborted){tools.push(label);void scroll()}},onEvent(event){if(!ctrl.signal.aborted){liveSteps=[...liveSteps,event];void scroll()}}})
       ctrl.signal.throwIfAborted()
       if(result.pieces){
         const next=result.pieces[0]
@@ -65,7 +65,8 @@
         if(next!==original)proposal={original,next,svg}
       }
       attachments=[]
-      turns.push({role:"assistant",content:result.answer||(proposal?"请检查以下修改。":"图表无需更改。"),tools:[...tools]})
+      turns.push({role:"assistant",content:result.answer||(proposal?"请检查以下修改。":"图表无需更改。"),tools:[...tools],steps:[...liveSteps]})
+      liveSteps=[]
     }catch(e){if(!ctrl.signal.aborted){failure=e instanceof Error?e.message:String(e);question=text;turns.pop()}}
     finally{if(request===ctrl){request=undefined;tools=[];void scroll()}}
   }
@@ -83,10 +84,11 @@
       {#each ["解释这张图的主要流程","检查遗漏的分支和循环","优化节点命名，保留原有关系"] as prompt}<button onclick={()=>question=prompt}>{prompt}</button>{/each}
     </div>{/if}
     {#each turns as turn}
+      {#if turn.steps?.length}<details class="activity"><summary>执行过程 · {turn.steps.length} 步</summary>{#each turn.steps as step}<div class={`activity-step ${step.kind}`}><strong>{step.title}</strong>{#if step.detail}<pre>{step.detail}</pre>{/if}</div>{/each}</details>{/if}
       {#if turn.tools?.length}<details class="tools"><summary>已调用工具 {turn.tools.length} 次</summary>{#each turn.tools as label}<div>{label}</div>{/each}</details>{/if}
       <div class={turn.role}>{turn.content}</div>
     {/each}
-    {#if request}<div class="tools">{#each tools as label}<div>{label}</div>{/each}正在处理…</div>{/if}
+    {#if request}<details class="activity" open><summary>正在执行 · {liveSteps.length} 步</summary>{#each liveSteps as step}<div class={`activity-step ${step.kind}`}><strong>{step.title}</strong>{#if step.detail}<pre>{step.detail}</pre>{/if}</div>{/each}<div class="activity-running">等待下一步…</div></details>{/if}
     {#if failure}<div class="error" role="alert"><strong>模型请求未完成</strong><span>{failure}</span><small>{errorHint}</small><div class="error-actions"><button onclick={retry} disabled={!question.trim()}>重试</button><button onclick={configure}>打开模型设置</button></div></div>{/if}
     {#if proposal}<h3>修改预览</h3><div class="candidate">{@html proposal.svg}</div>
       <pre class="diff">{#each diffLines(proposal.original,proposal.next) as part}<span class={{plus:part.added,minus:part.removed}}>{part.added?"+ ":part.removed?"− ":"  "}{part.value}</span>{/each}</pre>
@@ -123,6 +125,7 @@
   .user,.assistant,pre{white-space:pre-wrap;overflow-wrap:anywhere}
   .user{background:#e7f3f1;border-radius:10px 10px 2px 10px;margin:8px 0 16px auto;padding:8px 12px;width:fit-content;max-width:94%}
   .tools{margin:12px 0}.tools>div{border-left:2px solid #add0cd;padding-left:12px}.assistant{margin:8px 0 20px;line-height:1.8}
+  .activity{margin:10px 0 14px;border:1px solid #d5e1e0;border-radius:8px;background:#f7fbfa;overflow:hidden}.activity summary{padding:8px 10px;color:#176861;cursor:pointer;font-size:12px;font-weight:600}.activity-step{margin:0 10px 8px;padding:8px 10px;border-left:3px solid #9bc9c3;background:white;border-radius:5px}.activity-step.thinking{border-left-color:#8b7bc8}.activity-step.tool_start{border-left-color:#d59b55}.activity-step.tool_result{border-left-color:#65a879}.activity-step strong{font-size:12px}.activity-step pre{margin:5px 0 0;max-height:180px;overflow:auto;font-size:11px;line-height:1.5;color:#52656b}.activity-running{padding:4px 10px 10px;color:var(--muted);font-size:12px}
   .compose{flex:none;margin:8px 12px 12px;border:1px solid #c5cfd2;border-radius:12px;padding:8px;position:relative;background:white;box-shadow:0 2px 6px #2433380b}
   .compose:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px #087a7214}
   .scope,.scope summary,.attachments,.attachment,.agentbar,.sendbar{display:flex;align-items:center;gap:6px}

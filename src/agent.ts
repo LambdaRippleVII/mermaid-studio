@@ -3,6 +3,7 @@ import { chat } from './transport'
 
 type Range = { start: number; end: number; label: string }
 type Turn = { role: "assistant" | "user"; content: string }
+export type AgentEvent = { kind: "status" | "thinking" | "tool_start" | "tool_result"; title: string; detail?: string }
 type Options = {
   config: ModelConfig
   question: string
@@ -13,6 +14,7 @@ type Options = {
   history: Turn[]
   signal: AbortSignal
   onTool: (label: string) => void
+  onEvent?: (event: AgentEvent) => void
 }
 type Result = { answer: string; pieces?: string[] }
 type Request = (config: ModelConfig, body: Record<string, unknown>, signal: AbortSignal) => Promise<unknown>
@@ -48,6 +50,10 @@ const tools = [
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value)
+}
+function eventDetail(value: unknown, limit = 2400) {
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2)
+  return text.length > limit ? `${text.slice(0, limit)}\n…已折叠过长内容` : text
 }
 // Compatible Chat Completions services may return plain text or typed content parts.
 function responseText(content: unknown): string | null {
@@ -177,6 +183,7 @@ export async function runAgent(opts: Options, request: Request = chat): Promise<
   let proposal: string[] | undefined
   for (let round = 0; round < MAX_ROUNDS; round++) {
     signal.throwIfAborted()
+    opts.onEvent?.({kind:"status",title:"请求模型",detail:`第 ${round + 1} 轮`})
     checkBudget(config,messages)
     const response = await request(config, {
       model: config.model, messages: [...messages], tools, tool_choice: "auto", stream: false,
@@ -188,6 +195,8 @@ export async function runAgent(opts: Options, request: Request = chat): Promise<
     if (!object(choice) || !object(choice.message)) throw new Error("模型未返回有效的消息。")
     if (choice.finish_reason === "length") throw new Error("模型回复被截断，请增加最大输出长度。")
     const message = choice.message
+    if(typeof message.reasoning_content === "string" && message.reasoning_content.trim())
+      opts.onEvent?.({kind:"thinking",title:"模型思考摘要",detail:eventDetail(message.reasoning_content)})
     const calls = message.tool_calls ?? []
     if (!Array.isArray(calls) || !calls.every(isCall) || new Set(calls.map(c => c.id)).size !== calls.length) {
       throw new Error("模型工具调用格式异常。")
@@ -211,6 +220,7 @@ export async function runAgent(opts: Options, request: Request = chat): Promise<
       try { args = JSON.parse(raw) } catch { args = undefined }
       const key = JSON.stringify([name, args ?? raw])
       if (Object.hasOwn(labels, name)) onTool(labels[name as keyof typeof labels])
+      opts.onEvent?.({kind:"tool_start",title:labels[name as keyof typeof labels] ?? name,detail:eventDetail(args ?? raw)})
       signal.throwIfAborted()
       let result: unknown
       try {
@@ -256,6 +266,7 @@ export async function runAgent(opts: Options, request: Request = chat): Promise<
         result = { error: (e instanceof Error ? e.message : String(e)).slice(0, 600) }
       }
       messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) })
+      opts.onEvent?.({kind:"tool_result",title:`${labels[name as keyof typeof labels] ?? name} 完成`,detail:eventDetail(result)})
       if (object(result) && typeof result.error === "string") {
         const failure = JSON.stringify([key, result.error])
         failedRepeats = failure === lastFailure ? failedRepeats + 1 : 1

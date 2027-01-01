@@ -27,6 +27,7 @@
   let docs = $state<Doc[]>([initial])
   let current = $state<Doc>(initial)
   let folder=$state(''), filter=$state(''), source=$state(''), svg=$state(''), error=$state(''), notice=$state('')
+  let sourceRevision=$state(0), renderedRevision=$state(-1)
 
   let picker:HTMLInputElement, single:HTMLInputElement, historyDialog:HTMLDialogElement
   let editor=$state<ReturnType<typeof CodeEditor>>(), canvas=$state<ReturnType<typeof Canvas>>(), settings:ReturnType<typeof ModelSettings>
@@ -113,10 +114,10 @@
   })
   function schedule(text:string){
     clearTimeout(timer); const id=++renderId
-     error=''; svg=''
+     error=''; svg=''; renderedRevision=-1
     timer=setTimeout(async()=>{
       try { const result=await renderDiagram(`chart${id}`,text)
-        if(id===renderId){ svg=result;  }
+        if(id===renderId){ svg=result; renderedRevision=sourceRevision }
       }catch(e){ if(id===renderId) error=String(e) }
     },250)
   }
@@ -129,7 +130,7 @@
   function change(text:string, applying=false){
     if(!applying)current.previous=undefined
     if(applying||!current.versions?.length||Date.now()-lastVersion>30000){remember();lastVersion=Date.now()}
-    reset(); source=text; current.text=text; current.dirty=true; docs=[...docs]
+    reset(); source=text; sourceRevision++; renderedRevision=-1; current.text=text; current.dirty=true; docs=[...docs]
   }
   async function openDoc(d:Doc, project?:{name:string;items:Doc[]}){
     const id=++loadId; const previous=current; const was=previous.text
@@ -138,7 +139,7 @@
       if(id!==loadId) return
       if(previous.text!==was){notice='读取期间内容已变化，请重新选择。';return}
       if(project){openFiles=[];outline=false;projectVersion++;folder=project.name;docs=project.items;filter='';folded=new Set()}
-      reset(); if(d.unread){d.original=text;d.unread=false} d.file=undefined; d.text=text.replace(/\r\n?/g,'\n'); current=docs.find(item=>item.name===d.name)??d; source=d.text; lastVersion=0
+      reset(); if(d.unread){d.original=text;d.unread=false} d.file=undefined; d.text=text.replace(/\r\n?/g,'\n'); current=docs.find(item=>item.name===d.name)??d; source=d.text; sourceRevision++; renderedRevision=-1; lastVersion=0
       if(!openFiles.includes(current.name))openFiles.push(current.name)
       editor?.clearSelection()
     } catch { if(id===loadId) notice="无法读取文件，请重新选择文件夹。" }
@@ -224,8 +225,9 @@
     const first=next[0]
     if(!first)return
     code=true;await tick()
-    const before=source.slice(0,first.start)
-    editor?.reveal(before.split("\n").length,first.start-before.lastIndexOf("\n"),first.end-first.start)
+    const live=editor?.getValue()??source
+    const safeStart=Math.min(Math.max(0,first.start),live.length), before=live.slice(0,safeStart)
+    editor?.reveal(before.split("\n").length,safeStart-before.lastIndexOf("\n"),Math.max(0,Math.min(first.end,live.length)-safeStart))
   }
   async function jumpRenderError(line:number){
     if(!Number.isSafeInteger(line)||line<1)return
@@ -275,7 +277,7 @@
 <footer>{source.split("\n").length} 行 · UTF-8</footer></section>
 
 {#if code}<Splitter pane="code"/>{/if}
-<Canvas {hoverOffset} onhover={ranges=>hoverRanges=ranges} bind:this={canvas} {source} getSource={()=>editor?.getValue()??source} {svg} {error} {notice} onselect={selectShapes} onerrorjump={jumpRenderError}/>
+<Canvas {hoverOffset} onhover={ranges=>hoverRanges=ranges} bind:this={canvas} {source} getSource={()=>editor?.getValue()??source} {sourceRevision} {renderedRevision} {svg} {error} {notice} onselect={selectShapes} onerrorjump={jumpRenderError}/>
 {#if ai}<Splitter pane="ai"/>{/if}
 <div class="assistant-host" hidden={!ai}>{#key current}<Assistant {svg} {source} {spans} {unresolved} disabled={!!current.unread} clear={reset} configure={()=>settings.open()} {apply}/>{/key}</div>
 </main>

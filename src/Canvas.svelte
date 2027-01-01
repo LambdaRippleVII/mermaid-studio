@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
-  import { selectDiagram } from './diagram'
+  import { selectDiagram, fallbackRanges } from './diagram'
 
   import {hoverIndex} from './hover'
   import {interactionPrefs} from './interactionPrefs.svelte'
   type Span = { start: number; end: number; label: string }
-  type Props = { svg: string; source: string; error: string; notice: string; getSource?:()=>string; hoverOffset?:number|null; onhover?:(ranges:{start:number;end:number}[])=>void; onselect: (spans: Span[]) => void; onerrorjump?: (line:number) => void }
+  type Props = { svg: string; source: string; sourceRevision?:number; renderedRevision?:number; error: string; notice: string; getSource?:()=>string; hoverOffset?:number|null; onhover?:(ranges:{start:number;end:number}[])=>void; onselect: (spans: Span[]) => void; onerrorjump?: (line:number) => void }
   type Gesture = { id: number; pan: boolean; target: Element|null; startX: number; startY: number; x: number; y: number; baseX: number; baseY: number }
-  let { svg, source, error, notice, getSource, onselect, onerrorjump, hoverOffset=null, onhover }: Props = $props()
+  let { svg, source, sourceRevision=0, renderedRevision=0, error, notice, getSource, onselect, onerrorjump, hoverOffset=null, onhover }: Props = $props()
   let panel: HTMLElement, canvas=$state<HTMLDivElement>(null!)
   let hand = $state(false), space = $state(false), full = $state(false), overlay = $state(false), showMap = $state(false)
   let mapCanvas=$state<HTMLCanvasElement>(null!)
@@ -96,8 +96,8 @@
     animateView(c.width/2-cx*nextScale,c.height/2-cy*nextScale,nextScale)
   }
   export function focusNode(id:string){
-    const nodes=Array.from(canvas.querySelectorAll(".node[data-ast]"))
-    const key=(n:Element)=>n.getAttribute("data-ast")!.slice(2)
+    const nodes=Array.from(canvas.querySelectorAll('[data-ast^="n:"]'))
+    const key=(n:Element)=>n.getAttribute("data-ast")!.slice(2).replace(/@\d+$/,'')
     const el=nodes.find(n=>key(n)===id)
     if(!el)return false
     const repeated=focused===id
@@ -132,10 +132,22 @@
   function focusModule(el:Element){
     clearFocus();focused="module"
     const r=el.getBoundingClientRect()
-    for(const n of canvas.querySelectorAll(".node[data-ast]")){
+    const near=new Set<string>()
+    for(const n of canvas.querySelectorAll('[data-ast^="n:"]')){
       const b=n.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2
-      n.setAttribute("data-focus",cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom?"near":"far")
+      const id=n.getAttribute('data-ast')?.slice(2).replace(/@\d+$/,'')
+      const inside=cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom
+      if(inside&&id)near.add(id)
+      n.setAttribute("data-focus",inside?"near":"far")
     }
+    const moduleEdges=Array.from(canvas.querySelectorAll(".edge[data-ast]"))
+    let linked=0
+    for(const edge of moduleEdges){
+      const ends=edge.getAttribute("data-ast")!.slice(2).replace(/@\d+$/,'').split(">").map(value=>value.replace(/^n:/,''))
+      const related=near.has(ends[0])&&near.has(ends[1])
+      edge.setAttribute("data-focus",related?"link":"far");if(related)linked++
+    }
+    canvas.querySelector('.drawing')?.classList.toggle('flow-motion', linked>0 && interactionPrefs.current.flowAnimation && interactionPrefs.current.motion!=='off')
     locate(el)
   }
   function moveMap(e:PointerEvent){motionToken++;const r=mapCanvas.getBoundingClientRect(), nx=(e.clientX-r.left)/r.width, ny=(e.clientY-r.top)/r.height; autoFit=false; x=canvas.clientWidth/2-nx*width*scale; y=canvas.clientHeight/2-ny*height*scale}
@@ -163,7 +175,13 @@
     if (!box) return
     if(box.width<=4&&box.height<=4){
       const group=target?.closest(".cluster[data-module]")
-      if(group){focusModule(group);return}
+      if(group){
+        focusModule(group)
+        const key=group.getAttribute('data-studio-key')
+        const moduleText=getSource?.()??source
+        if(key){const ranges=fallbackRanges(moduleText,key).map(range=>({start:range.start,end:range.end,label:key.slice(6)}));if(ranges.length)onselect(ranges)}
+        return
+      }
     }
     clearFocus()
     const root = canvas.querySelector<SVGSVGElement>('.drawing svg')
@@ -173,12 +191,18 @@
     chain = chain.then(async () => {
       if (token !== generation) return
       let spans: Span[] = []
-      try { if (root) spans = await selectDiagram(root, text, box) }
+      const clicked=target?.closest("[data-ast]")
+      try { if (root && renderedRevision===sourceRevision) spans = await selectDiagram(root, text, box) }
       catch { unmark() }
+      if(!spans.length&&box.width<=4&&clicked){
+        const ast=clicked.getAttribute("data-ast")?.replace(/^n:/,'').replace(/@\d+$/,'')
+        const fallback=ast?(index?.ranges(`n:${ast}`)??fallbackRanges(text,`n:${ast}`)):[]
+        if(fallback.length)spans=fallback.map(range=>({start:range.start,end:range.end,label:ast||"图形"}))
+      }
       if (token !== generation || text !== (getSource?.() ?? source) || (root && !root.isConnected)) { unmark(); return }
       onselect(spans)
-      const node=target?.closest(".node[data-ast]")
-      if(node&&box.width<=4&&box.height<=4)focusNode(node.getAttribute("data-ast")!.slice(2))
+      const ast=clicked?.getAttribute("data-ast")
+      if(ast?.startsWith("n:")&&box.width<=4&&box.height<=4)focusNode(ast.slice(2).replace(/@\d+$/,''))
     })
   }
   function keyboard(e: KeyboardEvent) {
@@ -272,7 +296,8 @@
   .drawing :global(.picked :is(rect,polygon,ellipse,circle,.label-container)){fill:#bfece4!important;stroke:var(--accent)!important;stroke-width:2.5px!important}
   .drawing :global(.picked){color:var(--accent-ink)}
   .drawing :global(.picked path),.drawing :global(path.picked){stroke:var(--accent)!important;stroke-width:2.5px!important}
-  .drawing :global(.cluster[data-module]),.drawing :global([data-ast]),.drawing :global(.edgeLabel[data-id]){pointer-events:visiblePainted;cursor:inherit}
+  .drawing :global(.cluster[data-module]),.drawing :global([data-ast]),.drawing :global(.edgeLabel[data-id]){pointer-events:all;cursor:inherit}
+  .drawing :global(.edge[data-ast]){pointer-events:visiblePainted}
   .drawing :global(.hovered:not(.picked) :is(rect,polygon,ellipse,circle,.label-container)){fill:#d7f6ef!important;stroke:#087a72!important;stroke-width:2.4px!important}
   .drawing :global(.hovered:not(.picked) :is(path,line,polyline)),.drawing :global(:is(path,line,polyline).hovered:not(.picked)){stroke:#087a72!important;stroke-width:2.6px!important}
   .drawing :global(.hovered text),.drawing :global(text.hovered){fill:#055f59!important;text-decoration:underline}
@@ -280,8 +305,9 @@
   .drawing :global([data-focus="far"]){opacity:.16!important}
   .drawing :global([data-focus="near"]){opacity:1!important;filter:drop-shadow(0 1px 2px #087a7270)}
   .drawing :global([data-focus="link"]){opacity:1!important;stroke:#087a72!important;stroke-width:2.4px!important}
+  :global(.drawing.flow-motion [data-focus="link"]){filter:drop-shadow(0 0 4px #087a72)!important;animation:edge-glow 1.1s ease-in-out infinite}
   :global(.drawing.flow-motion [data-focus="link"] path),:global(.drawing.flow-motion [data-focus="link"] polyline),:global(.drawing.flow-motion [data-focus="link"] line){stroke-dasharray:8 7!important;animation:edge-flow 1.1s linear infinite}
-  @keyframes edge-flow{to{stroke-dashoffset:-30}}
+  @keyframes edge-flow{to{stroke-dashoffset:-30}}@keyframes edge-glow{0%,100%{opacity:.78}50%{opacity:1}}
   .marquee{position:absolute;pointer-events:none;background:#087a721a;border:1px solid var(--accent);box-sizing:border-box}
   .render-error{display:grid;gap:8px;align-content:start;padding:16px;max-height:100%;overflow:auto;background:#fff3f3;color:#902432}.render-error strong{font-size:14px}.render-error pre{padding:0;background:transparent}.render-error button{justify-self:start;border:1px solid #d99aa0;border-radius:6px;padding:6px 10px;background:#fff;color:#902432;cursor:pointer}.render-error button:hover{background:#ffe5e7}
   .empty-canvas{display:grid;place-items:center;align-content:center;gap:8px;height:100%;padding:24px;text-align:center;color:#64757b}.empty-canvas strong{font-size:16px;color:#33474d}.empty-canvas span{max-width:360px;font-size:13px;line-height:1.7}

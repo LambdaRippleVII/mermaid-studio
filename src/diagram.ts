@@ -6,6 +6,35 @@ import { createLanguageService, type DocumentSnapshot, type Range } from '@merma
 
 type Box = { left: number; top: number; width: number; height: number }
 type Target = { start: number; end: number; label: string }
+export function fallbackRanges(source:string,id:string): Range[] {
+  const raw=id.replace(/^n:/,'').replace(/@\d+$/,'')
+  if(!raw)return []
+  if(raw.startsWith('group:')){
+    const name=raw.slice(6).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+    const lines=source.split(/\n/), offsets:number[]=[];let offset=0
+    for(const line of lines){offsets.push(offset);offset+=line.length+1}
+    const start=lines.findIndex(line=>new RegExp(`^\\s*subgraph\\s+${name}(?:\\b|\\[)`).test(line))
+    if(start<0)return []
+    let depth=0,end=start
+    for(let i=start;i<lines.length;i++){
+      if(/^\s*subgraph\b/.test(lines[i]))depth++
+      if(/^\s*end\s*$/.test(lines[i])&&--depth===0){end=i;break}
+    }
+    return [{start:offsets[start],end:offsets[end]+lines[end].length}]
+  }
+  const escaped=raw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+  const re=new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped}(?=\\s*(?:[\\[({>]|--|&|$))`,'gu')
+  const ranges:Range[]=[]
+  for(const match of source.matchAll(re)){
+    const start=match.index??-1
+    if(start<0)continue
+    const lineStart=source.lastIndexOf('\n',start-1)+1
+    const lineEnd=source.indexOf('\n',start)<0?source.length:source.indexOf('\n',start)
+    if(lineEnd>lineStart)ranges.push({start:lineStart,end:lineEnd})
+    if(ranges.length>=8)break
+  }
+  return ranges
+}
 function createEngine(prefs:Appearance){
   const instance=createMermaid()
   instance.initialize({
@@ -107,7 +136,7 @@ export async function selectDiagram(svg: SVGSVGElement, source: string, box: Box
   }
   const chosen = [...groups].filter(([, elements]) => elements.some(el => {
     // Do not select enclosing containers when clicking an object inside.
-    if (el.matches('.cluster, .fragment, .box, .rect, .loopSection')) return false
+    if (el.matches('.cluster, .fragment, .box, .rect, .loopSection')) return click && el.classList.contains('cluster')
     return hits(el, box, click)
   }))
   if (!chosen.length || (click && chosen.length !== 1)) return []
@@ -118,7 +147,7 @@ export async function selectDiagram(svg: SVGSVGElement, source: string, box: Box
   const drawn = new Set(groups.keys())
   const targets: Target[] = []
   for (const [id] of chosen) {
-    const r = declaration(doc, id, drawn)
+    const r = declaration(doc, id, drawn) ?? fallbackRanges(source,id)[0]
     if (!r || r.start < 0 || r.end <= r.start || r.end > source.length) return []
     targets.push({ start: r.start, end: r.end, label: id })
   }
